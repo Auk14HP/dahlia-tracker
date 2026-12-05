@@ -1,6 +1,7 @@
 /*
- * Fails any test that logs an error or a warning, such as React's warning about an update outside act(). React only
- * logs these, so without this a test passes while the screen misbehaves.
+ * Fails any test that calls console.error or console.warn. React reports some mistakes only that way: its warning
+ * about an update outside act(), for one, is a console.error call and throws nothing, so without this check a test
+ * passes while the screen misbehaves. console.log and console.info calls are allowed.
  * packages/api/src/failOnConsoleOutput.ts is the same check for Vitest.
  */
 const loggedMessages: string[] = [];

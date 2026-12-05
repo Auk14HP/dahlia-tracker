@@ -14,7 +14,9 @@
 
 After changing the GraphQL schema (`packages/api/src/typeDefs.ts`) or a phone app operation (`apps/mobile/src/**/*.graphql`), run `npm run codegen` and commit what it writes; `check` fails while the generated files are stale.
 
-Commits made after the branch's last `code-review` (a fix the user asks for, a follow-up) get their own `code-review` before they are pushed, and each of its findings is fixed or named in the PR body.
+Commit before running `code-review`: it reviews commits, so a file not yet committed falls outside it.
+
+A commit made after the branch's last `code-review` that changes behaviour (a fix the user asks for, a follow-up) gets its own `code-review` before it is pushed. A commit that only applies the last review's findings, renames or rewords comments is ready to push as it is.
 
 ## Agent skills
 

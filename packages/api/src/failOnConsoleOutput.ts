@@ -1,6 +1,7 @@
 /*
- * Fails any test that logs an error or a warning, such as GraphQL Yoga logging an unexpected resolver error.
- * Without this a test can pass while the API reports a problem only in the log.
+ * Fails any test that calls console.error or console.warn. GraphQL Yoga reports an unexpected resolver error with
+ * console.error and answers the request with a generic error, so without this check a test can pass while the real
+ * problem shows only on the console. console.log and console.info calls are allowed.
  * apps/mobile/jest/failOnConsoleOutput.ts is the same check for Jest.
  */
 import { afterAll, afterEach, expect } from 'vitest';
