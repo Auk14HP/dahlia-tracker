@@ -20,8 +20,9 @@ afterEach(() => {
 	store = undefined;
 });
 
+// Stops the API if beforeAll started it. When Postgres isn't running it didn't, and that failure is the one to report.
 afterAll(async () => {
-	await api.stop();
+	await api?.stop();
 });
 
 // Renders the whole app with the real store, its requests answered by the in-process API.

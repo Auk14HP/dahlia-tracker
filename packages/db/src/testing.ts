@@ -32,13 +32,30 @@ const runOnServer = async (serverUrl: string, statement: string) => {
 };
 
 /*
+ * Returns whether the error is Postgres refusing the connection, which locally usually means Docker's container is
+ * stopped. Checks the error's shape rather than instanceof Error, which is false under Jest for errors Node creates.
+ */
+const isConnectionRefused = (error: unknown) =>
+	typeof error === 'object' && error !== null && 'code' in error && error.code === 'ECONNREFUSED';
+
+/*
  * Creates a new database beside the one DATABASE_URL names, applies every migration to it, and returns a client
  * for it. Call drop() when the tests are done with it.
  */
 export const createThrowawayDatabase = async (): Promise<ThrowawayDatabase> => {
 	const serverUrl = readDatabaseUrl();
 	const databaseName = `dahlia_test_${randomUUID().replaceAll('-', '')}`;
-	await runOnServer(serverUrl, `CREATE DATABASE "${databaseName}"`);
+	try {
+		await runOnServer(serverUrl, `CREATE DATABASE "${databaseName}"`);
+	} catch (error) {
+		if (isConnectionRefused(error)) {
+			throw new Error(
+				`Postgres isn't reachable at ${new URL(serverUrl).host}, where DATABASE_URL points. Start it with \`npm run db:up\`.`,
+				{ cause: error },
+			);
+		}
+		throw error;
+	}
 
 	const databaseUrl = new URL(serverUrl);
 	databaseUrl.pathname = `/${databaseName}`;
