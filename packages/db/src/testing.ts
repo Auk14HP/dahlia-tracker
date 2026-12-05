@@ -32,8 +32,8 @@ const runOnServer = async (serverUrl: string, statement: string) => {
 };
 
 /*
- * Postgres refuses the connection when it isn't running, which locally usually means Docker's container is stopped.
- * Checks the error's shape rather than instanceof Error, which is false under Jest for errors Node itself creates.
+ * Returns whether the error is Postgres refusing the connection, which locally usually means Docker's container is
+ * stopped. Checks the error's shape rather than instanceof Error, which is false under Jest for errors Node creates.
  */
 const isConnectionRefused = (error: unknown) =>
 	typeof error === 'object' && error !== null && 'code' in error && error.code === 'ECONNREFUSED';
