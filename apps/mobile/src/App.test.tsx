@@ -20,8 +20,9 @@ afterEach(() => {
 	store = undefined;
 });
 
+// api is unset when beforeAll failed, such as when Postgres isn't running; that failure is the one to report.
 afterAll(async () => {
-	await api.stop();
+	await api?.stop();
 });
 
 // Renders the whole app with the real store, its requests answered by the in-process API.

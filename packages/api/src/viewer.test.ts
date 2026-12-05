@@ -7,8 +7,9 @@ beforeAll(async () => {
 	api = await startTestApi();
 });
 
+// api is unset when beforeAll failed, such as when Postgres isn't running; that failure is the one to report.
 afterAll(async () => {
-	await api.stop();
+	await api?.stop();
 });
 
 describe('the viewer', () => {
