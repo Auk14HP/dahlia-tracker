@@ -47,6 +47,27 @@ If Expo Go says "The request timed out", and Safari on the iPhone can't open `ht
 
 Each run gets new tunnel addresses, so the first load takes a little longer while the app rebuilds.
 
+## Production
+
+Production runs on Vercel, with a Neon database and Resend for sign-in emails, all on free plans. Every push to `main` deploys it; each PR gets a preview deployment with a copy of the database of its own, which Neon deletes once the branch is merged. Deploying applies pending migrations first (`apps/web/vercel.json`).
+
+To set it up, for this Grower or another one hosting their own copy (ADR-0002), run the wizard from the repo root. It opens each dashboard and says what to click:
+
+```bash
+bash scripts/setupProduction.sh
+```
+
+It sets these in Vercel's environment variables, for Production and Preview. None of them is ever committed:
+
+| Variable                                | What it holds                                                                                            |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | Neon's pooled connection, for the app, and its direct one, for migrations. Neon's integration sets both. |
+| `AUTH_RESEND_KEY`                       | The Resend API key that sends sign-in emails.                                                            |
+| `GROWER_EMAIL`                          | The Grower's email, the only one that can sign in.                                                       |
+| `EMAIL_FROM`                            | The address sign-in emails come from: `onboarding@resend.dev` until a domain is verified in Resend.      |
+
+To run the phone app against production: `EXPO_PUBLIC_API_URL=https://<production address> npm run mobile:tunnel`.
+
 ## Checks
 
 - `npm run check` runs everything the pre-commit hook does: GraphQL codegen freshness, type-check, lint, formatting, and both test seams. The tests need the database running (`npm run db:up`).
