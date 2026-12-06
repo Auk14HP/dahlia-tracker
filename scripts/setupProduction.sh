@@ -209,7 +209,7 @@ TOTAL_STAGES=9
 
 # The GitHub repo this clone pushes to, which Vercel deploys from.
 REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || echo "")
-# The checks CI runs, by job name in .github/workflows/ci.yml, that a PR needs to pass before it merges.
+# The CI job, by its name in .github/workflows/ci.yml, that a PR needs to pass before it merges.
 REQUIRED_CHECK="check"
 
 banner "Dahlia Tracker production setup: Neon, Vercel, Resend"
@@ -303,10 +303,10 @@ if [[ -z "$REPO" ]]; then
   SKIPPED+=("Branch protection on main: gh couldn't find this repo (is gh signed in?)")
   warn "gh couldn't find the GitHub repo, so check main's protection in the repo's Settings → Branches."
   pause
-elif PROTECTED_CHECKS=$(gh api "repos/${REPO}/branches/main/protection" \
-       --jq '.required_status_checks.contexts | join(",")' 2>/dev/null) \
-     && [[ ",${PROTECTED_CHECKS}," == *",${REQUIRED_CHECK},"* ]]; then
-  printf '  %s✓ already protected%s main requires a PR and the %s check\n' "$GREEN" "$RESET" "$REQUIRED_CHECK"
+elif [[ "$(gh api "repos/${REPO}/branches/main/protection" --jq \
+       "(.required_status_checks.contexts | index(\"${REQUIRED_CHECK}\") != null)
+        and (.required_pull_request_reviews != null) and .enforce_admins.enabled" 2>/dev/null)" == "true" ]]; then
+  printf '  %s✓ already protected%s main requires a PR and the %s check, admins included\n' "$GREEN" "$RESET" "$REQUIRED_CHECK"
   pause
 elif confirm "Protect main on ${REPO} now (PRs only, '${REQUIRED_CHECK}' required, admins included)?"; then
   gh api --method PUT "repos/${REPO}/branches/main/protection" --input - >/dev/null <<JSON

@@ -50,17 +50,17 @@ const openApiTunnel = () => {
 
 /*
  * Serves the app through Expo's ngrok tunnel, built to call the API at the given address, and exits when Expo does
- * after calling onExit. Expo's ngrok tunnel needs no Expo account, unlike its default one. --clear rebuilds the app,
+ * after calling onExit, if given. Expo's ngrok tunnel needs no Expo account, unlike its default one. --clear rebuilds the app,
  * because the API's address is built into it and may differ from the last run's.
  */
-const serveAppOverTunnel = (apiUrl: string, onExit: () => void) => {
+const serveAppOverTunnel = (apiUrl: string, onExit?: () => void) => {
 	const expo = spawn('npx', ['expo', 'start', '--tunnel', 'ngrok', '--clear'], {
 		cwd: mobileAppFolder,
 		env: { ...process.env, EXPO_PUBLIC_API_URL: apiUrl },
 		stdio: 'inherit',
 	});
 	expo.on('exit', (exitCode) => {
-		onExit();
+		onExit?.();
 		process.exit(exitCode ?? 0);
 	});
 };
@@ -68,7 +68,7 @@ const serveAppOverTunnel = (apiUrl: string, onExit: () => void) => {
 const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL;
 if (configuredApiUrl) {
 	console.log(`API: ${configuredApiUrl}`);
-	serveAppOverTunnel(configuredApiUrl, () => {});
+	serveAppOverTunnel(configuredApiUrl);
 } else {
 	const { cloudflared, tunnelUrl } = openApiTunnel();
 	try {
