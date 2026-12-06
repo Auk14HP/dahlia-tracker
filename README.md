@@ -65,6 +65,7 @@ It sets these in Vercel's environment variables, for Production and Preview. Non
 | `AUTH_RESEND_KEY`                       | The Resend API key that sends sign-in emails.                                                            |
 | `GROWER_EMAIL`                          | The Grower's email, the only one that can sign in.                                                       |
 | `EMAIL_FROM`                            | The address sign-in emails come from: `onboarding@resend.dev` until a domain is verified in Resend.      |
+| `AUTH_SECRET`                           | The key sign-in signs sessions with: a different random one for Production and for Preview.              |
 
 To run the phone app against production: `EXPO_PUBLIC_API_URL=https://<production address> npm run mobile:tunnel`.
 

@@ -205,12 +205,37 @@ run_wizard() {
 # straight from each dashboard into Vercel's: none are written to this computer. Run it from the repo root:
 #   bash scripts/setupProduction.sh
 
-TOTAL_STAGES=9
+TOTAL_STAGES=10
 
 # The GitHub repo this clone pushes to, which Vercel deploys from.
 REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || echo "")
 # The CI job, by its name in .github/workflows/ci.yml, that a PR needs to pass before it merges.
 REQUIRED_CHECK="check"
+
+# Copies a new random secret to the clipboard, or prints it when there's no clipboard tool, for pasting into Vercel.
+# The secret is never written to a file.
+copy_new_secret() {
+  local secret
+  secret=$(openssl rand -base64 32)
+  if   command -v pbcopy   >/dev/null 2>&1; then printf '%s' "$secret" | pbcopy
+  elif command -v clip.exe >/dev/null 2>&1; then printf '%s' "$secret" | clip.exe
+  elif command -v wl-copy  >/dev/null 2>&1; then printf '%s' "$secret" | wl-copy
+  elif command -v xclip    >/dev/null 2>&1; then printf '%s' "$secret" | xclip -selection clipboard
+  else
+    warn "No clipboard tool found, so here it is to copy: ${secret}"
+    return
+  fi
+  printf '  %s✓ copied%s a new secret to the clipboard\n' "$GREEN" "$RESET"
+}
+
+# Empties the clipboard, so the last secret doesn't linger there.
+clear_clipboard() {
+  if   command -v pbcopy   >/dev/null 2>&1; then printf '' | pbcopy
+  elif command -v clip.exe >/dev/null 2>&1; then printf '' | clip.exe
+  elif command -v wl-copy  >/dev/null 2>&1; then wl-copy --clear
+  elif command -v xclip    >/dev/null 2>&1; then printf '' | xclip -selection clipboard
+  fi
+}
 
 banner "Dahlia Tracker production setup: Neon, Vercel, Resend"
 
@@ -273,6 +298,18 @@ say ""
 note "Paste the key into Vercel, not here: nothing secret is stored on this computer."
 note "Check DATABASE_URL and DATABASE_URL_UNPOOLED are already listed: Neon's integration added them."
 pause "Press Enter once all three are saved."
+
+stage "Vercel: the session secret"
+say "Sign-in (Auth.js) signs the Grower's sessions with AUTH_SECRET. Production and previews each get"
+say "their own, so a preview can never make a session production accepts. Changing it later signs"
+say "everyone out, and nothing else."
+step "In the same Environment Variables page, add AUTH_SECRET for Production only, and paste:"
+copy_new_secret
+pause "Press Enter once it's saved, for a second secret."
+step "Add AUTH_SECRET again, for Preview only, and paste:"
+copy_new_secret
+pause "Press Enter once it's saved."
+clear_clipboard
 
 stage "Vercel: deploy production"
 say "Deploying now builds with the database, applying any pending migrations first."
