@@ -59,9 +59,14 @@ export const createThrowawayDatabase = async (): Promise<ThrowawayDatabase> => {
 
 	const databaseUrl = new URL(serverUrl);
 	databaseUrl.pathname = `/${databaseName}`;
+	// Both settings prisma.config.ts reads name the new database, so the migrations can't land anywhere else.
 	await runCommand('npx', ['--no-install', 'prisma', 'migrate', 'deploy'], {
 		cwd: dbPackageFolder,
-		env: { ...process.env, DATABASE_URL: databaseUrl.toString() },
+		env: {
+			...process.env,
+			DATABASE_URL: databaseUrl.toString(),
+			DATABASE_URL_UNPOOLED: databaseUrl.toString(),
+		},
 	});
 
 	const db = connectToDatabase(databaseUrl.toString());
