@@ -202,7 +202,8 @@ run_wizard() {
 
 # Sets up production for Dahlia Tracker (issue #3): a Neon database, the Vercel deployment that migrates it, Resend
 # for sign-in emails, and main's branch protection. Every service stays on its free plan (ADR-0003). Secrets go
-# straight from each dashboard into Vercel's: none are written to this computer. Run it from the repo root:
+# straight from each dashboard into Vercel's, except AUTH_SECRET, which is made here and goes only to the clipboard.
+# None is written to a file. Run it from the repo root:
 #   bash scripts/setupProduction.sh
 
 TOTAL_STAGES=10
@@ -212,28 +213,32 @@ REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || echo
 # The CI job, by its name in .github/workflows/ci.yml, that a PR needs to pass before it merges.
 REQUIRED_CHECK="check"
 
-# Copies a new random secret to the clipboard, or prints it when there's no clipboard tool, for pasting into Vercel.
-# The secret is never written to a file.
-copy_new_secret() {
-  local secret
-  secret=$(openssl rand -base64 32)
-  if   command -v pbcopy   >/dev/null 2>&1; then printf '%s' "$secret" | pbcopy
-  elif command -v clip.exe >/dev/null 2>&1; then printf '%s' "$secret" | clip.exe
-  elif command -v wl-copy  >/dev/null 2>&1; then printf '%s' "$secret" | wl-copy
-  elif command -v xclip    >/dev/null 2>&1; then printf '%s' "$secret" | xclip -selection clipboard
-  else
-    warn "No clipboard tool found, so here it is to copy: ${secret}"
-    return
-  fi
-  printf '  %s✓ copied%s a new secret to the clipboard\n' "$GREEN" "$RESET"
+# Puts the given text on the clipboard, replacing what was there; empty text empties it. Fails when there's no
+# clipboard tool.
+copy_to_clipboard() {
+  local text="$1"
+  if   command -v pbcopy   >/dev/null 2>&1; then printf '%s' "$text" | pbcopy
+  elif command -v clip.exe >/dev/null 2>&1; then printf '%s' "$text" | clip.exe
+  elif command -v wl-copy  >/dev/null 2>&1; then
+    if [[ -n "$text" ]]; then printf '%s' "$text" | wl-copy; else wl-copy --clear; fi
+  elif command -v xclip    >/dev/null 2>&1; then printf '%s' "$text" | xclip -selection clipboard
+  else return 1; fi
 }
 
-# Empties the clipboard, so the last secret doesn't linger there.
-clear_clipboard() {
-  if   command -v pbcopy   >/dev/null 2>&1; then printf '' | pbcopy
-  elif command -v clip.exe >/dev/null 2>&1; then printf '' | clip.exe
-  elif command -v wl-copy  >/dev/null 2>&1; then wl-copy --clear
-  elif command -v xclip    >/dev/null 2>&1; then printf '' | xclip -selection clipboard
+# Empties the clipboard, so a secret doesn't linger there.
+clear_clipboard() { copy_to_clipboard "" || true; }
+
+# Makes a new random secret and copies it to the clipboard. With no clipboard tool it shows the secret on screen,
+# but never into a file or pipe: there it says how to make one instead.
+copy_new_secret() {
+  local secret_byte_count=32 secret
+  secret=$(openssl rand -base64 "$secret_byte_count")
+  if copy_to_clipboard "$secret"; then
+    printf '  %s✓ copied%s a new secret to the clipboard\n' "$GREEN" "$RESET"
+  elif [[ -t 1 ]]; then
+    warn "No clipboard tool found, so here it is to copy: ${secret}"
+  else
+    warn "No clipboard tool found. Make a secret with: openssl rand -base64 ${secret_byte_count}"
   fi
 }
 
@@ -303,13 +308,18 @@ stage "Vercel: the session secret"
 say "Sign-in (Auth.js) signs the Grower's sessions with AUTH_SECRET. Production and previews each get"
 say "their own, so a preview can never make a session production accepts. Changing it later signs"
 say "everyone out, and nothing else."
-step "In the same Environment Variables page, add AUTH_SECRET for Production only, and paste:"
+step "In the same Environment Variables page, add AUTH_SECRET for Production only, marked Sensitive where"
+step "  Vercel offers it, and paste:"
+# Empties the clipboard however the wizard ends from here, Ctrl-C included, so a secret isn't left on it.
+trap clear_clipboard EXIT
+trap 'exit 130' INT TERM HUP
 copy_new_secret
 pause "Press Enter once it's saved, for a second secret."
-step "Add AUTH_SECRET again, for Preview only, and paste:"
+step "Add AUTH_SECRET again, for Preview only, marked Sensitive where Vercel offers it, and paste:"
 copy_new_secret
 pause "Press Enter once it's saved."
 clear_clipboard
+trap - EXIT INT TERM HUP
 
 stage "Vercel: deploy production"
 say "Deploying now builds with the database, applying any pending migrations first."
