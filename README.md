@@ -32,7 +32,15 @@ Everything finds the database through `DATABASE_URL` in `.env`, so any Postgres 
 2. In another terminal, start the phone app: `npm run mobile`.
 3. On the iPhone, on the same Wi-Fi as the Mac, install Expo Go from the App Store and scan the QR code the second command prints with the Camera app.
 
-The phone app talks to the API on the Mac that served it. To point it at another API, such as the deployed one, set `EXPO_PUBLIC_API_URL` in `apps/mobile/.env` (for example `EXPO_PUBLIC_API_URL=https://dahlia.example.com`).
+### Which API the phone app calls
+
+`EXPO_PUBLIC_API_URL` tells the phone app where the API is. It is set on the Mac, in the command that starts the app, and Expo builds it into the app; it is not one of Vercel's settings. The `EXPO_PUBLIC_` prefix means it goes into the app's code, so it must never hold a secret. Left unset, the app calls the API on the Mac that served it.
+
+| Run                                                                           | The app calls                                                         | Data it shows                   |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------- |
+| `npm run mobile`                                                              | the Mac, found automatically, such as `http://192.168.1.20:3000`      | Docker's local database         |
+| `npm run mobile:tunnel`                                                       | a tunnel to the Mac, such as `https://random-words.trycloudflare.com` | Docker's local database         |
+| `EXPO_PUBLIC_API_URL=https://dahlia-tracker.vercel.app npm run mobile:tunnel` | production on Vercel                                                  | The Grower's real data, in Neon |
 
 ### When the phone can't reach the Mac
 
@@ -46,6 +54,30 @@ If Expo Go says "The request timed out", and Safari on the iPhone can't open `ht
 4. Scan the QR code it prints. Ctrl+C stops both tunnels.
 
 Each run gets new tunnel addresses, so the first load takes a little longer while the app rebuilds.
+
+## Production
+
+Production runs on Vercel, with a Neon database and Resend for sign-in emails, all on free plans. Every push to `main` deploys it; each PR gets a preview deployment with a copy of the database of its own, which Neon deletes once the branch is merged. Deploying applies pending migrations first (`apps/web/vercel.json`).
+
+To set it up, for this Grower or another one hosting their own copy (ADR-0002), run the wizard from the repo root. It opens each dashboard and says what to click:
+
+```bash
+bash scripts/setupProduction.sh
+```
+
+It sets these in Vercel's environment variables, for Production and Preview. None of them is ever committed:
+
+| Variable                                | What it holds                                                                                                                |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | Two ways into the same Neon database: pooled, for the app, and direct, for migrations (below). Neon's integration sets both. |
+| `AUTH_RESEND_KEY`                       | The Resend API key that sends sign-in emails.                                                                                |
+| `GROWER_EMAIL`                          | The Grower's email, the only one that can sign in.                                                                           |
+| `EMAIL_FROM`                            | The address sign-in emails come from: `onboarding@resend.dev` until a domain is verified in Resend.                          |
+| `AUTH_SECRET`                           | The key sign-in signs sessions with: a different random one for Production and for Preview.                                  |
+
+**Pooled and direct connections.** Postgres holds only so many connections at once, and on Vercel each request can start its own copy of the API, each wanting one. Neon's pooler sits in front and shares a few real connections among them all, handing one out for a single transaction at a time. `DATABASE_URL` goes through it (its host ends `-pooler`, as in `ep-cool-darkness-123456-pooler.us-east-1.aws.neon.tech`). A Prisma migration holds a lock across many statements, so it needs one connection throughout: `DATABASE_URL_UNPOOLED` connects straight to Postgres (the same host without `-pooler`), and migrations use it. Locally and in tests there is no pooler, only Docker's Postgres, so only `DATABASE_URL` is set.
+
+To run the phone app against production, see [Which API the phone app calls](#which-api-the-phone-app-calls).
 
 ## Checks
 

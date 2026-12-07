@@ -44,6 +44,11 @@ Judgement calls for review. Anything mechanical is enforced by `npm run check` (
 - A command the domain can refuse (a name already taken, a count below zero) returns the refusal as a typed GraphQL result with a sentence the Grower reads on screen, in `GLOSSARY.md` terms. A transport error is for what the Grower can't fix, such as the database being unreachable.
 - The API package holds the domain rules; the web app reaches the database only through its request handler (ADR-0003).
 
+## Migrations
+
+- Deploying migrates the database before the new code goes live, and a failed build leaves the old code serving the migrated database (docs/architecture.md). So every migration keeps working with the code before it.
+- Expand, then contract: when a migration would break the code that's live before it, split the change across two PRs. To drop a table or column, the first PR stops the code using it and the second drops it. To rename one, the first adds the new one, copies the data across and switches the code to it; the second drops the old one.
+
 ## Tests
 
 - Test at the two seams, never against internals (Prisma calls, Redux state, private functions):
