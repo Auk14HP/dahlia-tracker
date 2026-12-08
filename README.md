@@ -57,7 +57,7 @@ Each run gets new tunnel addresses, so the first load takes a little longer whil
 
 ## Production
 
-Production runs on Vercel, with a Neon database and Resend for sign-in emails, all on free plans. Every push to `main` deploys it; each PR gets a preview deployment with a copy of the database of its own, which Neon deletes once the branch is merged. Deploying applies pending migrations first (`apps/web/vercel.json`).
+Production runs on Vercel, with a Neon database and Resend for sign-in emails, all on free plans. Every push to `main` deploys it; each PR gets a preview deployment with a copy of the database of its own, which Neon deletes once the branch is merged. Deploying applies pending migrations first (`apps/web/vercel.json`). That file also sets how Vercel installs the packages. Vercel's default install skipped dev-only packages, but the build needs two of them: the Prisma CLI, which migrates, and husky, the tool the repo root's `prepare` script runs to set up the pre-commit hook. So the install includes dev-only packages, for the web app and the repo root only, since the phone app's packages aren't needed to build it.
 
 To set it up, for this Grower or another one hosting their own copy (ADR-0002), run the wizard from the repo root. It opens each dashboard and says what to click:
 
