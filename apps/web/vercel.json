@@ -1,5 +1,5 @@
 {
 	"$schema": "https://openapi.vercel.sh/vercel.json",
-	"installCommand": "npm ci --include=dev --workspaces --include-workspace-root",
+	"installCommand": "npm ci --include=dev --workspace=@dahlia/web --include-workspace-root",
 	"buildCommand": "npm run migrate:deploy -w @dahlia/db && npm run build"
 }
