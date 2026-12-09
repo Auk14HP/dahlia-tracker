@@ -98,6 +98,10 @@ _Avoid_: Surplus, extra, in stock
 A **Friend**'s claim on a number of a **Variety**'s tubers for a **Season**. It takes effect immediately and reduces what is **Available** to everyone else. The **Grower** either fulfills it by handing the tubers over or cancels it.
 _Avoid_: Order, request, purchase, claim
 
+**Invite Link**:
+A one-time link the **Grower** makes for a **Friend** and sends them by hand. Opening it signs the Friend in. A Friend can be sent a new one at any time, such as for a new device or a new spring.
+_Avoid_: Magic link, invitation code, token
+
 **Free Pile**:
 Tubers the **Grower** sets out on the corner at the end of spring for anyone passing by to take. These are leftovers, not a judgement on the **Variety**.
 _Avoid_: Curb, discard, donation
