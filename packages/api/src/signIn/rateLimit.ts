@@ -1,0 +1,51 @@
+/*
+ * Rate limits on sign-in requests, so nobody can flood the Grower's inbox or guess at codes by asking for new ones.
+ * Each email and each IP address may make only so many requests in a window of time. The counts live in Postgres,
+ * because on Vercel each request may run in a different copy of the API.
+ */
+import type { Database } from '@dahlia/db';
+
+// How long one window lasts. Counts start again from zero in the next one.
+const windowMilliseconds = 15 * 60 * 1000;
+
+// The most requests one email may make in one window.
+const maxRequestsPerEmail = 5;
+
+// The most requests one IP address may make in one window. Higher than an email's, as a household shares one address.
+const maxRequestsPerIpAddress = 20;
+
+// How long a window's counts are kept before they are deleted. Only the current window's are ever read.
+const keepCountsMilliseconds = 24 * 60 * 60 * 1000;
+
+// Adds one to the count under the key in the window that starts then, and returns the new count.
+const countRequest = async (
+	db: Database,
+	{ key, windowStart }: { key: string; windowStart: Date },
+) => {
+	const [row] = await db.$queryRaw<{ count: number }[]>`
+		INSERT INTO "SignInRequestCount" ("key", "windowStart", "count")
+		VALUES (${key}, ${windowStart}, 1)
+		ON CONFLICT ("key", "windowStart") DO UPDATE SET "count" = "SignInRequestCount"."count" + 1
+		RETURNING "count"
+	`;
+	return row.count;
+};
+
+/*
+ * Counts one sign-in request from the email and the IP address, and returns whether both are still within their
+ * limits. Every request counts, the refused ones too, so someone who keeps asking stays refused until the window
+ * ends.
+ */
+export const countSignInRequest = async (
+	db: Database,
+	{ email, ipAddress }: { email: string; ipAddress: string },
+) => {
+	const now = Date.now();
+	const windowStart = new Date(now - (now % windowMilliseconds));
+	const oldestKept = new Date(now - keepCountsMilliseconds);
+	await db.signInRequestCount.deleteMany({ where: { windowStart: { lt: oldestKept } } });
+
+	const emailCount = await countRequest(db, { key: `email:${email}`, windowStart });
+	const ipAddressCount = await countRequest(db, { key: `ip:${ipAddress}`, windowStart });
+	return emailCount <= maxRequestsPerEmail && ipAddressCount <= maxRequestsPerIpAddress;
+};

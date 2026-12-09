@@ -4,11 +4,14 @@
  * sends them, come from the store's settings, so tests can answer requests with the API in-process.
  */
 import { createApi, type BaseQueryFn } from '@reduxjs/toolkit/query/react';
+import type { SessionTokenStorage } from '../session/sessionTokenStorage';
 
 export type ApiSettings = {
 	// The web app's address, such as https://dahlia.example.com, without a trailing slash.
 	apiUrl: string;
 	fetch: typeof fetch;
+	// Where the Grower's session token is kept. Every request sends it, once there is one.
+	sessionTokenStorage: SessionTokenStorage;
 };
 
 // One GraphQL operation as generated.ts's endpoints describe it.
@@ -33,19 +36,26 @@ const graphqlPath = '/api/graphql';
 const describeError = (error: unknown) =>
 	error instanceof Error ? error.message : 'The request failed.';
 
+// Returns the headers for a request, with the session token in an Authorization header when the Grower is signed in.
+const composeHeaders = (sessionToken: string | null): Record<string, string> =>
+	sessionToken
+		? { 'content-type': 'application/json', authorization: `Bearer ${sessionToken}` }
+		: { 'content-type': 'application/json' };
+
 // Sends one operation to the API and returns its data, or the first error when the network or the API failed.
 const sendGraphqlRequest: BaseQueryFn<GraphqlRequest, unknown, ApiError> = async (
 	{ document, variables },
 	{ extra, signal },
 ) => {
-	const { apiUrl, fetch } = extra as ApiSettings;
+	const { apiUrl, fetch, sessionTokenStorage } = extra as ApiSettings;
 	// The generated document is a String object; JSON wants the plain string inside it.
 	const query = String(document);
 	const requestBody = JSON.stringify({ query, variables });
 	try {
+		const sessionToken = await sessionTokenStorage.read();
 		const response = await fetch(`${apiUrl}${graphqlPath}`, {
 			method: 'POST',
-			headers: { 'content-type': 'application/json' },
+			headers: composeHeaders(sessionToken),
 			body: requestBody,
 			signal,
 		});
@@ -60,5 +70,7 @@ const sendGraphqlRequest: BaseQueryFn<GraphqlRequest, unknown, ApiError> = async
 export const baseApi = createApi({
 	reducerPath: 'api',
 	baseQuery: sendGraphqlRequest,
+	// Viewer: who is signed in. Signing in and out changes it, so the screens that show it ask again.
+	tagTypes: ['Viewer'],
 	endpoints: () => ({}),
 });

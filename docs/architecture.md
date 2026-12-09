@@ -19,8 +19,8 @@ flowchart LR
   Resend["Resend<br/>the Grower's sign-in emails"]
   R2[("Cloudflare R2<br/>photos")]
 
-  Phone -- "GraphQL over HTTPS" --> API
-  Browser -- "web pages" --> Web
+  Phone -- "GraphQL over HTTPS,<br/>session token" --> API
+  Browser -- "web pages,<br/>session cookie" --> Web
   API -- "Prisma" --> Neon
   Vercel -- "migrations, on each deploy" --> Neon
   API -- "sign-in code and link" --> Resend
@@ -29,15 +29,16 @@ flowchart LR
 
 ## The pieces
 
-| Piece           | What it is                                                                                                                              | Where it runs                                |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Expo app        | The phone app for the Spring Count and everyday inventory, written in React Native. During development it runs inside the Expo Go app.  | The Grower's iPhone                          |
-| Next.js web app | The website: desktop pages for the Grower and, from M2, the Storefront for Friends, who sign in with Invite Links (ADR-0004).           | Vercel                                       |
-| API package     | The one GraphQL API both apps call. It holds the domain rules. It is deployed as a route inside the Next.js app (ADR-0003).             | Vercel, inside the web app                   |
-| Prisma          | The library the API uses to read and write the database, and to run migrations. Its schema and migrations live in the database package. | Inside the API; migrations in Vercel's build |
-| Neon            | The hosted Postgres database that holds all the data.                                                                                   | Neon's cloud                                 |
-| Resend          | The service that sends the Grower's sign-in emails. Friends get none (ADR-0004).                                                        | Resend's cloud                               |
-| Cloudflare R2   | Photo storage, planned for M3.                                                                                                          | Cloudflare's cloud                           |
+| Piece           | What it is                                                                                                                                    | Where it runs                                |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Expo app        | The phone app for the Spring Count and everyday inventory, written in React Native. During development it runs inside the Expo Go app.        | The Grower's iPhone                          |
+| Next.js web app | The website: desktop pages for the Grower and, from M2, the Storefront for Friends, who sign in with Invite Links (ADR-0004).                 | Vercel                                       |
+| API package     | The one GraphQL API both apps call. It holds the domain rules. It is deployed as a route inside the Next.js app (ADR-0003).                   | Vercel, inside the web app                   |
+| Better Auth     | The sign-in library the API uses: it keeps the Grower's sign-in codes and sessions in the database (ADR-0005). Its own routes are not served. | Inside the API                               |
+| Prisma          | The library the API uses to read and write the database, and to run migrations. Its schema and migrations live in the database package.       | Inside the API; migrations in Vercel's build |
+| Neon            | The hosted Postgres database that holds all the data.                                                                                         | Neon's cloud                                 |
+| Resend          | The service that sends the Grower's sign-in emails. Friends get none (ADR-0004).                                                              | Resend's cloud                               |
+| Cloudflare R2   | Photo storage, planned for M3.                                                                                                                | Cloudflare's cloud                           |
 
 ## Environments
 
