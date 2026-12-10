@@ -68,7 +68,7 @@ export const findApiHandler = () => {
 			sendEmail: findEmailSender(isProduction),
 			webUrl: findWebUrl(),
 			// Vercel keeps the request's function running until the task is done.
-			runAfterResponse: (task) => after(task),
+			runAfterResponse: after,
 			isProduction,
 		});
 	}

@@ -47,9 +47,11 @@ const countRequest = async (
 };
 
 /*
- * Counts one sign-in request from the email and the IP address, and returns whether all three counts are still
- * within their limits. Every request counts, the refused ones too, so someone who keeps asking stays refused until
- * the window, or the day, ends.
+ * Counts one sign-in request from the email and the IP address, and returns whether it is within the limits. Every
+ * request counts toward its quarter hour, the refused ones too, so someone who keeps asking stays refused until the
+ * window ends. Only a request the quarter hour allows counts toward the email's day, since only those email a code:
+ * a quick burst of requests can't use up the Grower's day. Someone who spreads 20 out over an hour still can, which
+ * is the price of capping the guesses (ADR-0005); the Grower's signed-in devices keep working meanwhile.
  */
 export const countSignInRequest = async (
 	db: Database,
@@ -63,14 +65,14 @@ export const countSignInRequest = async (
 
 	const emailCount = await countRequest(db, { key: `email:${email}`, windowStart });
 	const ipAddressCount = await countRequest(db, { key: `ip:${ipAddress}`, windowStart });
+	const isWithinWindowLimits =
+		emailCount <= maxRequestsPerEmail && ipAddressCount <= maxRequestsPerIpAddress;
+	if (!isWithinWindowLimits) {
+		return 'tooManyRecently';
+	}
 	const emailDayCount = await countRequest(db, {
 		key: `email-day:${email}`,
 		windowStart: dayStart,
 	});
-	if (emailDayCount > maxRequestsPerEmailPerDay) {
-		return 'tooManyToday';
-	}
-	const isWithinWindowLimits =
-		emailCount <= maxRequestsPerEmail && ipAddressCount <= maxRequestsPerIpAddress;
-	return isWithinWindowLimits ? 'allowed' : 'tooManyRecently';
+	return emailDayCount <= maxRequestsPerEmailPerDay ? 'allowed' : 'tooManyToday';
 };

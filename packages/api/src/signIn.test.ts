@@ -292,6 +292,20 @@ describe('requesting sign-in too often', () => {
 
 		expect(result).toEqual(emailSentAnswer);
 	});
+
+	test('in a quick burst doesn’t use up the day, as only the requests that email a code count', async () => {
+		const burstRequestCount = 21;
+		const ipAddresses = ['203.0.113.70', '203.0.113.71'];
+		for (let requestNumber = 1; requestNumber <= burstRequestCount; requestNumber += 1) {
+			const ipAddress = ipAddresses[requestNumber % ipAddresses.length];
+			await requestSignInFrom(api.growerEmail, ipAddress);
+		}
+		vi.setSystemTime(Date.now() + fifteenMinutes);
+
+		const result = await requestSignInFrom(api.growerEmail, '203.0.113.72');
+
+		expect(result).toEqual(emailSentAnswer);
+	});
 });
 
 describe('signing in with a code', () => {
