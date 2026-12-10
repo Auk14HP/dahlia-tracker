@@ -1,6 +1,6 @@
 # Architecture
 
-How the pieces of Dahlia Tracker fit together. Keep this current: any change that adds, removes, or moves a piece of the system updates this file in the same PR. Dashed lines are planned but not built yet.
+How the pieces of Dahlia Tracker fit together. Keep this current: any change that adds, removes, or moves a piece of the system updates this file in the same PR. An arrow starts at the piece that makes the request and is labelled with what it sends; the answer goes back along the same arrow. Dashed lines are planned but not built yet.
 
 ```mermaid
 flowchart LR
@@ -19,8 +19,9 @@ flowchart LR
   Resend["Resend<br/>the Grower's sign-in emails"]
   R2[("Cloudflare R2<br/>photos")]
 
-  Phone -- "GraphQL over HTTPS" --> API
-  Browser -- "web pages" --> Web
+  Phone -- "GraphQL, with its<br/>session token" --> API
+  Browser -- "asks for pages" --> Web
+  Browser -- "GraphQL and the sign-in link's code,<br/>with its session cookie" --> API
   API -- "Prisma" --> Neon
   Vercel -- "migrations, on each deploy" --> Neon
   API -- "sign-in code and link" --> Resend
@@ -29,15 +30,16 @@ flowchart LR
 
 ## The pieces
 
-| Piece           | What it is                                                                                                                              | Where it runs                                |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Expo app        | The phone app for the Spring Count and everyday inventory, written in React Native. During development it runs inside the Expo Go app.  | The Grower's iPhone                          |
-| Next.js web app | The website: desktop pages for the Grower and, from M2, the Storefront for Friends, who sign in with Invite Links (ADR-0004).           | Vercel                                       |
-| API package     | The one GraphQL API both apps call. It holds the domain rules. It is deployed as a route inside the Next.js app (ADR-0003).             | Vercel, inside the web app                   |
-| Prisma          | The library the API uses to read and write the database, and to run migrations. Its schema and migrations live in the database package. | Inside the API; migrations in Vercel's build |
-| Neon            | The hosted Postgres database that holds all the data.                                                                                   | Neon's cloud                                 |
-| Resend          | The service that sends the Grower's sign-in emails. Friends get none (ADR-0004).                                                        | Resend's cloud                               |
-| Cloudflare R2   | Photo storage, planned for M3.                                                                                                          | Cloudflare's cloud                           |
+| Piece           | What it is                                                                                                                                    | Where it runs                                |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Expo app        | The phone app for the Spring Count and everyday inventory, written in React Native. During development it runs inside the Expo Go app.        | The Grower's iPhone                          |
+| Next.js web app | The website: desktop pages for the Grower and, from M2, the Storefront for Friends, who sign in with Invite Links (ADR-0004).                 | Vercel                                       |
+| API package     | The one GraphQL API both apps call. It holds the domain rules. It is deployed as a route inside the Next.js app (ADR-0003).                   | Vercel, inside the web app                   |
+| Better Auth     | The sign-in library the API uses: it keeps the Grower's sign-in codes and sessions in the database (ADR-0005). Its own routes are not served. | Inside the API                               |
+| Prisma          | The library the API uses to read and write the database, and to run migrations. Its schema and migrations live in the database package.       | Inside the API; migrations in Vercel's build |
+| Neon            | The hosted Postgres database that holds all the data.                                                                                         | Neon's cloud                                 |
+| Resend          | The service that sends the Grower's sign-in emails. Friends get none (ADR-0004).                                                              | Resend's cloud                               |
+| Cloudflare R2   | Photo storage, planned for M3.                                                                                                                | Cloudflare's cloud                           |
 
 ## Environments
 
@@ -48,4 +50,4 @@ flowchart LR
 
 ## Self-hosting (ADR-0002)
 
-Each deployment serves one Grower. Another grower runs their own copy: their own Vercel project deployed from the public repo, their own Neon database, and their own Resend key. They connect these through environment variables in their Vercel project settings. Connection strings and keys are secrets: they are never committed, and no two deployments share a database.
+Each deployment serves one Grower. Another grower runs their own copy: their own Vercel project deployed from the public repo, their own Neon database, and their own Resend key. They connect these through environment variables in their Vercel project settings. Connection strings and keys are secrets: they are never committed, and no two deployments share a database. The per-IP limit on sign-in requests relies on Vercel: it reads the visitor's address from the `X-Forwarded-For` header, which Vercel sets itself. On a host that passed on whatever the visitor sent, they could dodge that limit.
