@@ -7,7 +7,7 @@ import { findApiHandler } from '../lib/apiHandler';
 const ownApiUrl = `http://localhost${graphqlPath}`;
 
 // Returns whether the browser asking for the page is signed in as the Grower, by asking the API with its cookies.
-const findIsGrower = async () => {
+const isGrowerSignedIn = async () => {
 	const requestHeaders = await headers();
 	const handleRequest = findApiHandler();
 	const response = await handleRequest(ownApiUrl, {
@@ -20,7 +20,7 @@ const findIsGrower = async () => {
 };
 
 const HomePage = async () => {
-	const isGrower = await findIsGrower();
+	const isGrower = await isGrowerSignedIn();
 	return (
 		<main>
 			<h1>Dahlia Tracker</h1>

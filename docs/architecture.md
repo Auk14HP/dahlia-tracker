@@ -1,6 +1,6 @@
 # Architecture
 
-How the pieces of Dahlia Tracker fit together. Keep this current: any change that adds, removes, or moves a piece of the system updates this file in the same PR. Dashed lines are planned but not built yet.
+How the pieces of Dahlia Tracker fit together. Keep this current: any change that adds, removes, or moves a piece of the system updates this file in the same PR. An arrow starts at the piece that makes the request and is labelled with what it sends; the answer goes back along the same arrow. Dashed lines are planned but not built yet.
 
 ```mermaid
 flowchart LR
@@ -19,8 +19,9 @@ flowchart LR
   Resend["Resend<br/>the Grower's sign-in emails"]
   R2[("Cloudflare R2<br/>photos")]
 
-  Phone -- "GraphQL over HTTPS,<br/>session token" --> API
-  Browser -- "web pages,<br/>session cookie" --> Web
+  Phone -- "GraphQL, with its<br/>session token" --> API
+  Browser -- "asks for pages" --> Web
+  Browser -- "GraphQL and the sign-in link's code,<br/>with its session cookie" --> API
   API -- "Prisma" --> Neon
   Vercel -- "migrations, on each deploy" --> Neon
   API -- "sign-in code and link" --> Resend
@@ -49,4 +50,4 @@ flowchart LR
 
 ## Self-hosting (ADR-0002)
 
-Each deployment serves one Grower. Another grower runs their own copy: their own Vercel project deployed from the public repo, their own Neon database, and their own Resend key. They connect these through environment variables in their Vercel project settings. Connection strings and keys are secrets: they are never committed, and no two deployments share a database.
+Each deployment serves one Grower. Another grower runs their own copy: their own Vercel project deployed from the public repo, their own Neon database, and their own Resend key. They connect these through environment variables in their Vercel project settings. Connection strings and keys are secrets: they are never committed, and no two deployments share a database. A copy must run on Vercel, not just any host: the per-IP limit on sign-in requests reads the visitor's address from the `X-Forwarded-For` header, which Vercel sets itself. A host that passes on whatever the visitor sends would let them dodge that limit.

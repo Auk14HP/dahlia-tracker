@@ -1,9 +1,12 @@
-// Mounts the route a sign-in link opens, which signs the browser in (@dahlia/api's signInLinkPath).
+/*
+ * Mounts the route that the sign-in link's page posts its code to, which signs the browser in (@dahlia/api's
+ * signInFromLinkPath). Only a POST signs in: Next.js refuses any other method.
+ */
 import { findApiHandler } from '../../../../lib/apiHandler';
 
-const handleSignInLink = async (request: Request) => {
+const handleSignInFromLink = async (request: Request) => {
 	const handleRequest = findApiHandler();
 	return handleRequest(request);
 };
 
-export { handleSignInLink as GET };
+export { handleSignInFromLink as POST };

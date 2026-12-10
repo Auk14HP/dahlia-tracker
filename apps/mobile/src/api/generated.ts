@@ -78,8 +78,6 @@ export type SignedIn = {
    * It stays valid until 90 days after it was last used, or until sign-out.
    */
   sessionToken: Scalars['String']['output'];
-  /** Who the session belongs to. */
-  viewer: Viewer;
 };
 
 /** Whoever is making a request: the Grower once signed in, or anyone else. */

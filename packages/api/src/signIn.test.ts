@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { signInFromLinkPath } from './index.ts';
 import { startTestApi, testApiUrl, type TestApi } from './testing.ts';
 
 let api: TestApi;
@@ -8,14 +9,15 @@ beforeAll(async () => {
 });
 
 /*
- * Each test starts an hour after the one before it, on a clock only the tests move, so the counts that rate-limit
- * sign-in requests start again from zero, and earlier tests' codes have expired.
+ * Each test starts a day after the one before it, on a clock only the tests move, so the counts that rate-limit
+ * sign-in requests, by the day as well as by the quarter hour, start again from zero, and earlier tests' codes have
+ * expired.
  */
 let testStartTime = new Date('2027-03-01T08:00:00Z').getTime();
-const hourMilliseconds = 60 * 60 * 1000;
+const dayMilliseconds = 24 * 60 * 60 * 1000;
 beforeEach(() => {
 	vi.useFakeTimers({ toFake: ['Date'] });
-	testStartTime += hourMilliseconds;
+	testStartTime += dayMilliseconds;
 	vi.setSystemTime(testStartTime);
 	api.outbox.length = 0;
 });
@@ -106,18 +108,38 @@ const signInOnPhone = async () => {
 	return result.data.signInWithCode.sessionToken;
 };
 
-// Asks who the viewer is, sending the session token as the phone app does.
-const queryViewerOnPhone = (sessionToken: string) =>
-	api.query(viewerQuery, undefined, { headers: { authorization: `Bearer ${sessionToken}` } });
+// Sends the operation with the session token in an Authorization header, as the phone app does.
+const queryOnPhone = (operation: string, sessionToken: string) =>
+	api.query(operation, undefined, { headers: { authorization: `Bearer ${sessionToken}` } });
 
-// Opens the sign-in link from the Grower's latest email, as a browser does, and returns the response.
-const openSignInLink = () => {
+// Asks who the viewer is, as the phone app does.
+const queryViewerOnPhone = (sessionToken: string) => queryOnPhone(viewerQuery, sessionToken);
+
+// Returns the code that the sign-in link in the Grower's latest email carries.
+const readSignInLinkCode = () => {
 	const signInEmail = api.outbox.at(-1);
 	const [linkUrl] = signInEmail?.text.match(/https?:\/\/\S+/) ?? [];
-	if (!linkUrl) {
+	const code = linkUrl && new URL(linkUrl).searchParams.get('code');
+	if (!code) {
 		throw new Error('The Grower got no sign-in link.');
 	}
-	return api.fetch(linkUrl);
+	return code;
+};
+
+// The API's sign-in route, which the sign-in link's page posts its code to.
+const signInRouteUrl = new URL(signInFromLinkPath, testApiUrl);
+
+/*
+ * Presses the Sign in button on the page the Grower's latest sign-in link opens, as a browser does: the button
+ * posts the link's code to the API's sign-in route. Returns the route's response.
+ */
+const pressSignInOnLinkPage = () => {
+	const code = readSignInLinkCode();
+	return api.fetch(signInRouteUrl, {
+		method: 'POST',
+		headers: { 'content-type': 'application/x-www-form-urlencoded' },
+		body: new URLSearchParams({ code }).toString(),
+	});
 };
 
 // Returns the session cookie a response sets, in the form a browser sends it back.
@@ -136,7 +158,8 @@ const emailSentAnswer = {
 	data: {
 		requestSignIn: {
 			__typename: 'SignInEmailSent',
-			message: 'Check your inbox for a sign-in email.',
+			message:
+				'Check your inbox for a sign-in email. If none arrives in a few minutes, check the email you typed and try again.',
 		},
 	},
 };
@@ -150,7 +173,7 @@ describe('requesting sign-in', () => {
 		const [signInEmail] = api.outbox;
 		expect(signInEmail.to).toBe(api.growerEmail);
 		expect(signInEmail.text).toMatch(/\b\d{6}\b/);
-		expect(signInEmail.text).toContain(`${testApiUrl}/api/sign-in/link?code=`);
+		expect(signInEmail.text).toContain(`${testApiUrl}/sign-in/link?code=`);
 	});
 
 	test('for any other email sends nothing and answers the same', async () => {
@@ -160,6 +183,23 @@ describe('requesting sign-in', () => {
 
 		expect(result).toEqual(emailSentAnswer);
 		expect(api.outbox).toEqual([]);
+	});
+});
+
+describe('requesting sign-in for the Grower’s email', () => {
+	test('is answered without waiting for the email to finish sending', async () => {
+		// A sender whose email never finishes sending, such as when Resend is slow or down.
+		const stalledSender = () => new Promise<void>(() => {});
+		const stalledApi = await startTestApi({ sendEmail: stalledSender });
+		try {
+			const result = await stalledApi.query(requestSignInMutation, {
+				email: stalledApi.growerEmail,
+			});
+
+			expect(result).toEqual(emailSentAnswer);
+		} finally {
+			await stalledApi.stop();
+		}
 	});
 });
 
@@ -201,6 +241,30 @@ describe('requesting sign-in too often', () => {
 
 		expect(result).toEqual(requestRefusedAnswer);
 		expect(api.outbox).toEqual([]);
+	});
+
+	test('for one email is refused after 20 requests in a day, even spread out, without sending', async () => {
+		const windowCount = 4;
+		const requestsPerWindow = 5;
+		const fifteenMinutes = 15 * 60 * 1000;
+		for (let windowNumber = 1; windowNumber <= windowCount; windowNumber += 1) {
+			for (let requestNumber = 1; requestNumber <= requestsPerWindow; requestNumber += 1) {
+				await requestSignInFrom(api.growerEmail, '203.0.113.60');
+			}
+			vi.setSystemTime(Date.now() + fifteenMinutes);
+		}
+
+		const result = await requestSignInFrom(api.growerEmail, '203.0.113.60');
+
+		expect(result).toEqual({
+			data: {
+				requestSignIn: {
+					__typename: 'SignInRequestRefused',
+					message: 'Too many sign-in requests today. Try again tomorrow.',
+				},
+			},
+		});
+		expect(api.outbox).toHaveLength(windowCount * requestsPerWindow);
 	});
 
 	test('is allowed again 15 minutes later', async () => {
@@ -255,11 +319,11 @@ describe('signing in with a code', () => {
 	});
 });
 
-describe('opening the sign-in link', () => {
+describe('pressing Sign in on the sign-in link’s page', () => {
 	test('signs the browser in with a session cookie and opens the home page', async () => {
 		await requestSignInCode();
 
-		const response = await openSignInLink();
+		const response = await pressSignInOnLinkPage();
 
 		expect(response.status).toBe(303);
 		expect(response.headers.get('location')).toBe(`${testApiUrl}/`);
@@ -269,18 +333,29 @@ describe('opening the sign-in link', () => {
 
 	test('a second time signs nobody in and opens the sign-in page, which says the link expired', async () => {
 		await requestSignInCode();
-		await openSignInLink();
+		await pressSignInOnLinkPage();
 
-		const response = await openSignInLink();
+		const response = await pressSignInOnLinkPage();
 
 		expect(response.headers.get('location')).toBe(`${testApiUrl}/sign-in?link=expired`);
 		expect(response.headers.getSetCookie()).toEqual([]);
 	});
+
+	test('still works after something opened the sign-in route without pressing, as an email scanner might', async () => {
+		await requestSignInCode();
+		const code = readSignInLinkCode();
+		const routeOpenedWithCode = new URL(signInRouteUrl);
+		routeOpenedWithCode.searchParams.set('code', code);
+		const scannerResponse = await api.fetch(routeOpenedWithCode);
+
+		const response = await pressSignInOnLinkPage();
+
+		expect(scannerResponse.status).toBe(405);
+		expect(response.headers.get('location')).toBe(`${testApiUrl}/`);
+	});
 });
 
 describe('a session', () => {
-	const dayMilliseconds = 24 * 60 * 60 * 1000;
-
 	// Moves the tests' clock to the given number of days after the test started.
 	const moveToDay = (dayNumber: number) => {
 		vi.setSystemTime(testStartTime + dayNumber * dayMilliseconds);
@@ -320,9 +395,7 @@ describe('signing out', () => {
 
 	test('ends the phone’s session', async () => {
 		const sessionToken = await signInOnPhone();
-		await api.query(signOutMutation, undefined, {
-			headers: { authorization: `Bearer ${sessionToken}` },
-		});
+		await queryOnPhone(signOutMutation, sessionToken);
 
 		const result = await queryViewerOnPhone(sessionToken);
 

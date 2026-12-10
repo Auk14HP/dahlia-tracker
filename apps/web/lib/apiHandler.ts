@@ -10,6 +10,7 @@ import {
 	type RequestHandler,
 } from '@dahlia/api';
 import { connectToDatabase, readDatabaseUrl } from '@dahlia/db';
+import { after } from 'next/server';
 
 // Returns the named environment variable, which must be set.
 const readRequiredSetting = (name: string) => {
@@ -66,6 +67,8 @@ export const findApiHandler = () => {
 			authSecret: readRequiredSetting('AUTH_SECRET'),
 			sendEmail: findEmailSender(isProduction),
 			webUrl: findWebUrl(),
+			// Vercel keeps the request's function running until the task is done.
+			runAfterResponse: (task) => after(task),
 			isProduction,
 		});
 	}

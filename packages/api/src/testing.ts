@@ -5,7 +5,13 @@
  */
 import { randomBytes } from 'node:crypto';
 import { createThrowawayDatabase } from '@dahlia/db/testing';
-import { createOutbox, createRequestHandler, graphqlPath, type Email } from './index.ts';
+import {
+	createOutbox,
+	createRequestHandler,
+	graphqlPath,
+	type Email,
+	type EmailSender,
+} from './index.ts';
 
 export type TestApi = {
 	/*
@@ -33,20 +39,28 @@ export const testApiUrl = 'http://dahlia.test';
 // The Grower's email in tests.
 const testGrowerEmail = 'grower@dahlia.test';
 
+// How many random bytes each test API's session key has. Encoded, they make 44 characters, over Better Auth's minimum of 32.
+const authSecretByteCount = 32;
+
 /*
  * Starts the API in-process on a new throwaway database. Call stop() when the tests are done with it. It runs as in
- * local development unless isProduction says otherwise.
+ * local development unless isProduction says otherwise. Emails go to the outbox, unless sendEmail is given instead.
  */
-export const startTestApi = async ({ isProduction = false } = {}): Promise<TestApi> => {
+export const startTestApi = async ({
+	isProduction = false,
+	sendEmail,
+}: { isProduction?: boolean; sendEmail?: EmailSender } = {}): Promise<TestApi> => {
 	const { db, drop } = await createThrowawayDatabase();
 	const outbox = createOutbox();
-	const authSecret = randomBytes(32).toString('base64');
+	const authSecret = randomBytes(authSecretByteCount).toString('base64');
 	const handleRequest = createRequestHandler({
 		db,
 		growerEmail: testGrowerEmail,
 		authSecret,
-		sendEmail: outbox.send,
+		sendEmail: sendEmail ?? outbox.send,
 		webUrl: testApiUrl,
+		// The outbox has each email as soon as sending starts, so tests needn't wait for it to finish.
+		runAfterResponse: () => {},
 		isProduction,
 	});
 

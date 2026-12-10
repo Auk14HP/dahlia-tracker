@@ -53,8 +53,6 @@ export const typeDefs = /* GraphQL */ `
 		It stays valid until 90 days after it was last used, or until sign-out.
 		"""
 		sessionToken: String!
-		"Who the session belongs to."
-		viewer: Viewer!
 	}
 
 	"The code was wrong, already used, or expired, or the email isn't the Grower's."

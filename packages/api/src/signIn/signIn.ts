@@ -23,6 +23,11 @@ export type SignInSettings = {
 	// The key sessions are signed with (AUTH_SECRET): at least 32 random characters.
 	authSecret: string;
 	sendEmail: EmailSender;
+	/*
+	 * Lets the task finish after the response has gone, such as Next.js's after(). Sign-in sends its emails this way,
+	 * so a request for the Grower's email takes no longer to answer than any other, and says no more if Resend fails.
+	 */
+	runAfterResponse: (task: Promise<unknown>) => void;
 	// The web app's address, such as https://dahlia.example.com: sign-in links and session cookies are for it.
 	webUrl: string;
 };
@@ -33,8 +38,15 @@ export type Viewer = {
 	isGrower: boolean;
 };
 
-// The path of the route that a sign-in link opens. The web app mounts it, as it does the GraphQL endpoint.
-export const signInLinkPath = '/api/sign-in/link';
+// The path of the route that signs a browser in with a sign-in link's code, which the web app mounts.
+export const signInFromLinkPath = '/api/sign-in/link';
+
+/*
+ * The path of the web app's page that a sign-in link opens. Opening it signs nobody in: its Sign in button posts the
+ * link's code to signInFromLinkPath. An email scanner that opens links to check them doesn't press buttons, so it
+ * can't use up the code before the Grower does.
+ */
+export const signInLinkPagePath = '/sign-in/link';
 
 // How long a code and its link work for, in seconds.
 const codeLifetimeSeconds = 10 * 60;
@@ -66,9 +78,6 @@ const composeSignInEmail = ({
 // Returns the email in the form every comparison uses: no surrounding spaces, and lower case.
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
-// Returns the Set-Cookie lines of the headers, for passing a session cookie on to the browser.
-const listSetCookies = (headers: Headers) => headers.getSetCookie();
-
 // Returns the sign-in functions for one deployment.
 export const createSignIn = ({
 	db,
@@ -76,8 +85,12 @@ export const createSignIn = ({
 	authSecret,
 	sendEmail,
 	webUrl,
+	runAfterResponse,
 }: SignInSettings) => {
 	const normalizedGrowerEmail = normalizeEmail(growerEmail);
+
+	// Returns whether the email is the Grower's, however it was capitalized or spaced.
+	const isGrowerEmail = (email: string) => normalizeEmail(email) === normalizedGrowerEmail;
 
 	const auth = betterAuth({
 		appName: 'Dahlia Tracker',
@@ -91,11 +104,13 @@ export const createSignIn = ({
 		},
 		// The GraphQL mutations apply their own rate limits (rateLimit.ts), and Better Auth's routes are not served.
 		rateLimit: { enabled: false },
+		// Better Auth logs an email that fails to send, rather than failing the request.
+		advanced: { backgroundTasks: { handler: runAfterResponse } },
 		databaseHooks: {
 			user: {
 				// Only the Grower is ever added, whatever reaches Better Auth.
 				create: {
-					before: async (user) => normalizeEmail(user.email) === normalizedGrowerEmail,
+					before: async (user) => isGrowerEmail(user.email),
 				},
 			},
 		},
@@ -104,7 +119,7 @@ export const createSignIn = ({
 				expiresIn: codeLifetimeSeconds,
 				storeOTP: 'hashed',
 				sendVerificationOTP: async ({ email, otp }) => {
-					const linkUrl = new URL(signInLinkPath, webUrl);
+					const linkUrl = new URL(signInLinkPagePath, webUrl);
 					linkUrl.searchParams.set('code', otp);
 					const signInEmail = composeSignInEmail({
 						to: email,
@@ -124,7 +139,7 @@ export const createSignIn = ({
 	 * hold it for a browser, or undefined when the email isn't the Grower's or the code is wrong, used, or expired.
 	 */
 	const startSession = async ({ email, code }: { email: string; code: string }) => {
-		if (normalizeEmail(email) !== normalizedGrowerEmail) {
+		if (!isGrowerEmail(email)) {
 			return undefined;
 		}
 		try {
@@ -132,7 +147,7 @@ export const createSignIn = ({
 				body: { email: normalizedGrowerEmail, otp: code.trim() },
 				returnHeaders: true,
 			});
-			return { sessionToken: response.token, setCookies: listSetCookies(headers) };
+			return { sessionToken: response.token, setCookies: headers.getSetCookie() };
 		} catch {
 			// Better Auth refuses a wrong, used, or expired code, and one guessed wrong too often, by throwing.
 			return undefined;
@@ -142,18 +157,18 @@ export const createSignIn = ({
 	return {
 		/*
 		 * Counts a sign-in request against the rate limits and, if they allow it and the email is the Grower's,
-		 * emails the Grower a new code and link. Returns whether the limits allowed it, which is all the caller
-		 * learns: the answer never says whether the email was the Grower's.
+		 * emails the Grower a new code and link. Returns whether the limits allowed it, and if not which one it
+		 * went past, which is all the caller learns: the answer never says whether the email was the Grower's.
 		 */
 		requestSignIn: async ({ email, ipAddress }: { email: string; ipAddress: string }) => {
 			const normalizedEmail = normalizeEmail(email);
-			const isAllowed = await countSignInRequest(db, { email: normalizedEmail, ipAddress });
-			if (isAllowed && normalizedEmail === normalizedGrowerEmail) {
+			const verdict = await countSignInRequest(db, { email: normalizedEmail, ipAddress });
+			if (verdict === 'allowed' && isGrowerEmail(normalizedEmail)) {
 				await auth.api.sendVerificationOTP({
 					body: { email: normalizedEmail, type: 'sign-in' },
 				});
 			}
-			return isAllowed;
+			return verdict;
 		},
 
 		/*
@@ -166,7 +181,7 @@ export const createSignIn = ({
 		},
 
 		/*
-		 * Signs in the browser that opened a sign-in link. Returns the Set-Cookie lines that give it a session, or
+		 * Signs in the browser whose sign-in link's page sent the code. Returns the Set-Cookie lines that give it a session, or
 		 * undefined when the link's code is wrong, used, or expired.
 		 */
 		signInWithLink: async (code: string) => {
@@ -183,9 +198,9 @@ export const createSignIn = ({
 				headers,
 				returnHeaders: true,
 			});
-			const isGrower = normalizeEmail(session?.user.email ?? '') === normalizedGrowerEmail;
+			const isGrower = isGrowerEmail(session?.user.email ?? '');
 			const viewer: Viewer = { isSignedIn: Boolean(session), isGrower };
-			return { viewer, setCookies: listSetCookies(responseHeaders) };
+			return { viewer, setCookies: responseHeaders.getSetCookie() };
 		},
 
 		// Ends the request's session. Returns the Set-Cookie lines that clear a browser's cookie.
@@ -194,7 +209,7 @@ export const createSignIn = ({
 				headers,
 				returnHeaders: true,
 			});
-			return listSetCookies(responseHeaders);
+			return responseHeaders.getSetCookie();
 		},
 	};
 };

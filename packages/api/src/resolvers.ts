@@ -1,6 +1,13 @@
 import type { Resolvers } from './generated/resolverTypes.ts';
+import type { SignInRequestVerdict } from './signIn/rateLimit.ts';
 
 const signedOutViewer = { isSignedIn: false, isGrower: false };
+
+// What a refused sign-in request tells whoever asked, for each limit it can go past.
+const refusalMessages: Record<Exclude<SignInRequestVerdict, 'allowed'>, string> = {
+	tooManyRecently: 'Too many sign-in requests. Wait 15 minutes, then try again.',
+	tooManyToday: 'Too many sign-in requests today. Try again tomorrow.',
+};
 
 export const resolvers: Resolvers = {
 	Query: {
@@ -8,16 +15,14 @@ export const resolvers: Resolvers = {
 	},
 	Mutation: {
 		requestSignIn: async (_parent, { email }, { signIn, ipAddress }) => {
-			const isAllowed = await signIn.requestSignIn({ email, ipAddress });
-			return isAllowed
+			const verdict = await signIn.requestSignIn({ email, ipAddress });
+			return verdict === 'allowed'
 				? {
 						__typename: 'SignInEmailSent',
-						message: 'Check your inbox for a sign-in email.',
+						message:
+							'Check your inbox for a sign-in email. If none arrives in a few minutes, check the email you typed and try again.',
 					}
-				: {
-						__typename: 'SignInRequestRefused',
-						message: 'Too many sign-in requests. Wait 15 minutes, then try again.',
-					};
+				: { __typename: 'SignInRequestRefused', message: refusalMessages[verdict] };
 		},
 		signInWithCode: async (_parent, { email, code }, { signIn }) => {
 			const sessionToken = await signIn.signInWithCode({ email, code });
@@ -25,7 +30,6 @@ export const resolvers: Resolvers = {
 				? {
 						__typename: 'SignedIn',
 						sessionToken,
-						viewer: { isSignedIn: true, isGrower: true },
 					}
 				: {
 						__typename: 'SignInCodeRefused',

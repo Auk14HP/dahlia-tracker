@@ -1,7 +1,9 @@
 /*
  * Rate limits on sign-in requests, so nobody can flood the Grower's inbox or guess at codes by asking for new ones.
- * Each email and each IP address may make only so many requests in a window of time. The counts live in Postgres,
- * because on Vercel each request may run in a different copy of the API.
+ * Each email and each IP address may make only so many requests in a quarter hour, and each email only so many in
+ * a day. Every request for the Grower's email emails them a code that can be guessed at 3 times, so the daily limit
+ * caps the guesses anyone can make at 60 a day. The counts live in Postgres, because on Vercel each request may run
+ * in a different copy of the API.
  */
 import type { Database } from '@dahlia/db';
 
@@ -14,8 +16,20 @@ const maxRequestsPerEmail = 5;
 // The most requests one IP address may make in one window. Higher than an email's, as a household shares one address.
 const maxRequestsPerIpAddress = 20;
 
-// How long a window's counts are kept before they are deleted. Only the current window's are ever read.
-const keepCountsMilliseconds = 24 * 60 * 60 * 1000;
+const dayMilliseconds = 24 * 60 * 60 * 1000;
+
+// The most requests one email may make in one day, counted from midnight UTC.
+const maxRequestsPerEmailPerDay = 20;
+
+// How long counts are kept before they are deleted. Only the current window's and the current day's are ever read.
+const keepCountsMilliseconds = 2 * dayMilliseconds;
+
+// Whether a sign-in request is within the limits, and if not, which one it went past.
+export type SignInRequestVerdict = 'allowed' | 'tooManyRecently' | 'tooManyToday';
+
+// Returns the start of the period of the given length that the moment falls in, counted from 1 January 1970 UTC.
+const findPeriodStart = (moment: number, periodMilliseconds: number) =>
+	new Date(moment - (moment % periodMilliseconds));
 
 // Adds one to the count under the key in the window that starts then, and returns the new count.
 const countRequest = async (
@@ -32,20 +46,30 @@ const countRequest = async (
 };
 
 /*
- * Counts one sign-in request from the email and the IP address, and returns whether both are still within their
- * limits. Every request counts, the refused ones too, so someone who keeps asking stays refused until the window
- * ends.
+ * Counts one sign-in request from the email and the IP address, and returns whether all three counts are still
+ * within their limits. Every request counts, the refused ones too, so someone who keeps asking stays refused until
+ * the window, or the day, ends.
  */
 export const countSignInRequest = async (
 	db: Database,
 	{ email, ipAddress }: { email: string; ipAddress: string },
-) => {
+): Promise<SignInRequestVerdict> => {
 	const now = Date.now();
-	const windowStart = new Date(now - (now % windowMilliseconds));
+	const windowStart = findPeriodStart(now, windowMilliseconds);
+	const dayStart = findPeriodStart(now, dayMilliseconds);
 	const oldestKept = new Date(now - keepCountsMilliseconds);
 	await db.signInRequestCount.deleteMany({ where: { windowStart: { lt: oldestKept } } });
 
 	const emailCount = await countRequest(db, { key: `email:${email}`, windowStart });
 	const ipAddressCount = await countRequest(db, { key: `ip:${ipAddress}`, windowStart });
-	return emailCount <= maxRequestsPerEmail && ipAddressCount <= maxRequestsPerIpAddress;
+	const emailDayCount = await countRequest(db, {
+		key: `email-day:${email}`,
+		windowStart: dayStart,
+	});
+	if (emailDayCount > maxRequestsPerEmailPerDay) {
+		return 'tooManyToday';
+	}
+	const isWithinWindowLimits =
+		emailCount <= maxRequestsPerEmail && ipAddressCount <= maxRequestsPerIpAddress;
+	return isWithinWindowLimits ? 'allowed' : 'tooManyRecently';
 };
