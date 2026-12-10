@@ -15,11 +15,11 @@ beforeAll(async () => {
  */
 let testStartTime = new Date('2027-03-01T08:00:00Z').getTime();
 const dayMilliseconds = 24 * 60 * 60 * 1000;
-beforeEach(() => {
+beforeEach(async () => {
 	vi.useFakeTimers({ toFake: ['Date'] });
 	testStartTime += dayMilliseconds;
 	vi.setSystemTime(testStartTime);
-	api.outbox.length = 0;
+	await api.clearOutbox();
 });
 
 afterEach(() => {
@@ -87,7 +87,8 @@ const codeRefusedAnswer = {
 // Asks for sign-in as the Grower and returns the 6-digit code from the email it sends.
 const requestSignInCode = async () => {
 	await api.query(requestSignInMutation, { email: api.growerEmail });
-	const signInEmail = api.outbox.at(-1);
+	const outbox = await api.readOutbox();
+	const signInEmail = outbox.at(-1);
 	const [code] = signInEmail?.text.match(/\b\d{6}\b/) ?? [];
 	if (!code) {
 		throw new Error('The Grower got no sign-in code.');
@@ -116,8 +117,9 @@ const queryOnPhone = (operation: string, sessionToken: string) =>
 const queryViewerOnPhone = (sessionToken: string) => queryOnPhone(viewerQuery, sessionToken);
 
 // Returns the code that the sign-in link in the Grower's latest email carries.
-const readSignInLinkCode = () => {
-	const signInEmail = api.outbox.at(-1);
+const readSignInLinkCode = async () => {
+	const outbox = await api.readOutbox();
+	const signInEmail = outbox.at(-1);
 	const [linkUrl] = signInEmail?.text.match(/https?:\/\/\S+/) ?? [];
 	const code = linkUrl && new URL(linkUrl).searchParams.get('code');
 	if (!code) {
@@ -133,8 +135,8 @@ const signInRouteUrl = new URL(signInFromLinkPath, testApiUrl);
  * Presses the Sign in button on the page the Grower's latest sign-in link opens, as a browser does: the button
  * posts the link's code to the API's sign-in route. Returns the route's response.
  */
-const pressSignInOnLinkPage = () => {
-	const code = readSignInLinkCode();
+const pressSignInOnLinkPage = async () => {
+	const code = await readSignInLinkCode();
 	return api.fetch(signInRouteUrl, {
 		method: 'POST',
 		headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -169,8 +171,9 @@ describe('requesting sign-in', () => {
 		const result = await api.query(requestSignInMutation, { email: api.growerEmail });
 
 		expect(result).toEqual(emailSentAnswer);
-		expect(api.outbox).toHaveLength(1);
-		const [signInEmail] = api.outbox;
+		const outbox = await api.readOutbox();
+		expect(outbox).toHaveLength(1);
+		const [signInEmail] = outbox;
 		expect(signInEmail.to).toBe(api.growerEmail);
 		expect(signInEmail.text).toMatch(/\b\d{6}\b/);
 		expect(signInEmail.text).toContain(`${testApiUrl}/sign-in/link?code=`);
@@ -182,14 +185,21 @@ describe('requesting sign-in', () => {
 		});
 
 		expect(result).toEqual(emailSentAnswer);
-		expect(api.outbox).toEqual([]);
+		expect(await api.readOutbox()).toEqual([]);
 	});
 });
 
 describe('requesting sign-in for the Grower’s email', () => {
 	test('is answered without waiting for the email to finish sending', async () => {
 		// A sender whose email never finishes sending, such as when Resend is slow or down.
-		const stalledSender = () => new Promise<void>(() => {});
+		let markSendingStarted = () => {};
+		const sendingStarted = new Promise<void>((resolve) => {
+			markSendingStarted = resolve;
+		});
+		const stalledSender = () => {
+			markSendingStarted();
+			return new Promise<void>(() => {});
+		};
 		const stalledApi = await startTestApi({ sendEmail: stalledSender });
 		try {
 			const result = await stalledApi.query(requestSignInMutation, {
@@ -198,12 +208,16 @@ describe('requesting sign-in for the Grower’s email', () => {
 
 			expect(result).toEqual(emailSentAnswer);
 		} finally {
+			// The code is stored before sending starts, so the database can go once sending has started.
+			await sendingStarted;
 			await stalledApi.stop();
 		}
 	});
 });
 
 describe('requesting sign-in too often', () => {
+	const fifteenMinutes = 15 * 60 * 1000;
+
 	// The answer to a sign-in request past the limits.
 	const requestRefusedAnswer = {
 		data: {
@@ -227,7 +241,7 @@ describe('requesting sign-in too often', () => {
 		const result = await requestSignInFrom(api.growerEmail, '203.0.113.99');
 
 		expect(result).toEqual(requestRefusedAnswer);
-		expect(api.outbox).toHaveLength(allowedRequestCount);
+		expect(await api.readOutbox()).toHaveLength(allowedRequestCount);
 	});
 
 	test('from one IP address is refused after 20 requests, without sending', async () => {
@@ -240,21 +254,21 @@ describe('requesting sign-in too often', () => {
 		const result = await requestSignInFrom(api.growerEmail, sharedIpAddress);
 
 		expect(result).toEqual(requestRefusedAnswer);
-		expect(api.outbox).toEqual([]);
+		expect(await api.readOutbox()).toEqual([]);
 	});
 
 	test('for one email is refused after 20 requests in a day, even spread out, without sending', async () => {
 		const windowCount = 4;
 		const requestsPerWindow = 5;
-		const fifteenMinutes = 15 * 60 * 1000;
+		const ipAddress = '203.0.113.60';
 		for (let windowNumber = 1; windowNumber <= windowCount; windowNumber += 1) {
 			for (let requestNumber = 1; requestNumber <= requestsPerWindow; requestNumber += 1) {
-				await requestSignInFrom(api.growerEmail, '203.0.113.60');
+				await requestSignInFrom(api.growerEmail, ipAddress);
 			}
 			vi.setSystemTime(Date.now() + fifteenMinutes);
 		}
 
-		const result = await requestSignInFrom(api.growerEmail, '203.0.113.60');
+		const result = await requestSignInFrom(api.growerEmail, ipAddress);
 
 		expect(result).toEqual({
 			data: {
@@ -264,7 +278,7 @@ describe('requesting sign-in too often', () => {
 				},
 			},
 		});
-		expect(api.outbox).toHaveLength(windowCount * requestsPerWindow);
+		expect(await api.readOutbox()).toHaveLength(windowCount * requestsPerWindow);
 	});
 
 	test('is allowed again 15 minutes later', async () => {
@@ -272,7 +286,6 @@ describe('requesting sign-in too often', () => {
 		for (let requestNumber = 1; requestNumber <= allowedRequestCount + 1; requestNumber += 1) {
 			await requestSignInFrom(api.growerEmail, '203.0.113.50');
 		}
-		const fifteenMinutes = 15 * 60 * 1000;
 		vi.setSystemTime(Date.now() + fifteenMinutes);
 
 		const result = await requestSignInFrom(api.growerEmail, '203.0.113.50');
@@ -343,7 +356,7 @@ describe('pressing Sign in on the sign-in link’s page', () => {
 
 	test('still works after something opened the sign-in route without pressing, as an email scanner might', async () => {
 		await requestSignInCode();
-		const code = readSignInLinkCode();
+		const code = await readSignInLinkCode();
 		const routeOpenedWithCode = new URL(signInRouteUrl);
 		routeOpenedWithCode.searchParams.set('code', code);
 		const scannerResponse = await api.fetch(routeOpenedWithCode);

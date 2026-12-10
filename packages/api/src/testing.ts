@@ -27,8 +27,10 @@ export type TestApi = {
 	fetch: typeof fetch;
 	// The one email that can sign in.
 	growerEmail: string;
-	// Every email the API has sent, oldest first.
-	outbox: Email[];
+	// Returns every email the API has sent, oldest first, once the sending that requests started has finished.
+	readOutbox: () => Promise<Email[]>;
+	// Empties the outbox, once the sending that requests started has finished.
+	clearOutbox: () => Promise<void>;
 	// Deletes the test database.
 	stop: () => Promise<void>;
 };
@@ -52,6 +54,11 @@ export const startTestApi = async ({
 }: { isProduction?: boolean; sendEmail?: EmailSender } = {}): Promise<TestApi> => {
 	const { db, drop } = await createThrowawayDatabase();
 	const outbox = createOutbox();
+	// The work the API carries on with after answering, such as sending a sign-in email, while it is unfinished.
+	const backgroundTasks = new Set<Promise<unknown>>();
+	const finishBackgroundTasks = async () => {
+		await Promise.all(backgroundTasks);
+	};
 	const authSecret = randomBytes(authSecretByteCount).toString('base64');
 	const handleRequest = createRequestHandler({
 		db,
@@ -59,8 +66,10 @@ export const startTestApi = async ({
 		authSecret,
 		sendEmail: sendEmail ?? outbox.send,
 		webUrl: testApiUrl,
-		// The outbox has each email as soon as sending starts, so tests needn't wait for it to finish.
-		runAfterResponse: () => {},
+		runAfterResponse: (task) => {
+			backgroundTasks.add(task);
+			void task.finally(() => backgroundTasks.delete(task));
+		},
 		isProduction,
 	});
 
@@ -93,7 +102,14 @@ export const startTestApi = async ({
 		query,
 		fetch: fetchFromApi,
 		growerEmail: testGrowerEmail,
-		outbox: outbox.emails,
+		readOutbox: async () => {
+			await finishBackgroundTasks();
+			return [...outbox.emails];
+		},
+		clearOutbox: async () => {
+			await finishBackgroundTasks();
+			outbox.emails.length = 0;
+		},
 		stop: drop,
 	};
 };

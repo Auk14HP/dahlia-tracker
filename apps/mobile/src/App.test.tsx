@@ -53,8 +53,9 @@ const showApp = async (keychain = createKeychain()) => {
 };
 
 // Returns the 6-digit code from the newest email in the outbox.
-const readSignInCode = () => {
-	const signInEmail = api.outbox.at(-1);
+const readSignInCode = async () => {
+	const outbox = await api.readOutbox();
+	const signInEmail = outbox.at(-1);
 	const [code] = signInEmail?.text.match(/\b\d{6}\b/) ?? [];
 	if (!code) {
 		throw new Error('The Grower got no sign-in code.');
@@ -62,16 +63,19 @@ const readSignInCode = () => {
 	return code;
 };
 
-// Types the Grower's email on the sign-in screen and asks for a code.
+// Types the Grower's email on the sign-in screen, asks for a code, and waits for the Code field to show.
 const askForSignInCode = async (user: ReturnType<typeof userEvent.setup>) => {
 	await user.type(await screen.findByLabelText('Email'), api.growerEmail);
 	await user.press(screen.getByRole('button', { name: 'Email me a code' }));
+	// The Code field shows once the API has answered, so the email is on its way by then.
+	await screen.findByLabelText('Code');
 };
 
 // Signs in as the Grower: types their email, then the code from the email they get.
 const signIn = async (user: ReturnType<typeof userEvent.setup>) => {
 	await askForSignInCode(user);
-	await user.type(await screen.findByLabelText('Code'), readSignInCode());
+	const code = await readSignInCode();
+	await user.type(screen.getByLabelText('Code'), code);
 	await user.press(screen.getByRole('button', { name: 'Sign in' }));
 };
 
@@ -109,10 +113,10 @@ describe('signing in', () => {
 		const user = userEvent.setup();
 		await showApp();
 		await askForSignInCode(user);
-		const code = readSignInCode();
+		const code = await readSignInCode();
 		const wrongCode = code === '000000' ? '111111' : '000000';
 
-		await user.type(await screen.findByLabelText('Code'), wrongCode);
+		await user.type(screen.getByLabelText('Code'), wrongCode);
 		await user.press(screen.getByRole('button', { name: 'Sign in' }));
 
 		expect(

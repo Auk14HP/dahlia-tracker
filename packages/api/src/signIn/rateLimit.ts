@@ -1,8 +1,9 @@
 /*
  * Rate limits on sign-in requests, so nobody can flood the Grower's inbox or guess at codes by asking for new ones.
  * Each email and each IP address may make only so many requests in a quarter hour, and each email only so many in
- * a day. Every request for the Grower's email emails them a code that can be guessed at 3 times, so the daily limit
- * caps the guesses anyone can make at 60 a day. The counts live in Postgres, because on Vercel each request may run
+ * a day, from midnight UTC to midnight UTC. Every request for the Grower's email emails them a code that can be
+ * guessed at 3 times, so the daily limit caps the guesses anyone can make at 60 a day: up to 120 in the hours either
+ * side of midnight, as each day's limit starts afresh. The counts live in Postgres, because on Vercel each request may run
  * in a different copy of the API.
  */
 import type { Database } from '@dahlia/db';

@@ -24,8 +24,9 @@ export type SignInSettings = {
 	authSecret: string;
 	sendEmail: EmailSender;
 	/*
-	 * Lets the task finish after the response has gone, such as Next.js's after(). Sign-in sends its emails this way,
-	 * so a request for the Grower's email takes no longer to answer than any other, and says no more if Resend fails.
+	 * Lets the task finish after the response has gone, such as Next.js's after(). Sign-in makes, stores and emails
+	 * its codes this way, so a request for the Grower's email takes no longer to answer than any other, and says no
+	 * more if Resend fails.
 	 */
 	runAfterResponse: (task: Promise<unknown>) => void;
 	// The web app's address, such as https://dahlia.example.com: sign-in links and session cookies are for it.
@@ -41,11 +42,7 @@ export type Viewer = {
 // The path of the route that signs a browser in with a sign-in link's code, which the web app mounts.
 export const signInFromLinkPath = '/api/sign-in/link';
 
-/*
- * The path of the web app's page that a sign-in link opens. Opening it signs nobody in: its Sign in button posts the
- * link's code to signInFromLinkPath. An email scanner that opens links to check them doesn't press buttons, so it
- * can't use up the code before the Grower does.
- */
+// The path of the web app's page that a sign-in link opens, with the code in its query string.
 export const signInLinkPagePath = '/sign-in/link';
 
 // How long a code and its link work for, in seconds.
@@ -104,8 +101,6 @@ export const createSignIn = ({
 		},
 		// The GraphQL mutations apply their own rate limits (rateLimit.ts), and Better Auth's routes are not served.
 		rateLimit: { enabled: false },
-		// Better Auth logs an email that fails to send, rather than failing the request.
-		advanced: { backgroundTasks: { handler: runAfterResponse } },
 		databaseHooks: {
 			user: {
 				// Only the Grower is ever added, whatever reaches Better Auth.
@@ -163,10 +158,14 @@ export const createSignIn = ({
 		requestSignIn: async ({ email, ipAddress }: { email: string; ipAddress: string }) => {
 			const normalizedEmail = normalizeEmail(email);
 			const verdict = await countSignInRequest(db, { email: normalizedEmail, ipAddress });
-			if (verdict === 'allowed' && isGrowerEmail(normalizedEmail)) {
-				await auth.api.sendVerificationOTP({
-					body: { email: normalizedEmail, type: 'sign-in' },
-				});
+			if (verdict === 'allowed' && isGrowerEmail(email)) {
+				const signInEmailSent = auth.api
+					.sendVerificationOTP({ body: { email: normalizedEmail, type: 'sign-in' } })
+					.catch((error: unknown) => {
+						// The answer has already gone, so the failure can only be logged, for Vercel's logs.
+						console.error('The Grower’s sign-in email could not be sent.', error);
+					});
+				runAfterResponse(signInEmailSent);
 			}
 			return verdict;
 		},
