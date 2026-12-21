@@ -15,6 +15,12 @@ export type EmailSender = (email: Email) => Promise<void>;
 // The address of Resend's API for sending one email.
 const resendEmailsUrl = 'https://api.resend.com/emails';
 
+/*
+ * How long a call to Resend may take before it is cancelled, so a hung call doesn't stay open, and an email that
+ * sign-in has stopped waiting for isn't delivered late with a code already replaced. It matches sign-in's own limit.
+ */
+const resendTimeLimitMilliseconds = 10_000;
+
 // Returns a sender that sends through Resend, from the given address, with the given API key.
 export const createResendSender =
 	({ apiKey, from }: { apiKey: string; from: string }): EmailSender =>
@@ -24,6 +30,7 @@ export const createResendSender =
 			method: 'POST',
 			headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
 			body: requestBody,
+			signal: AbortSignal.timeout(resendTimeLimitMilliseconds),
 		});
 		if (!response.ok) {
 			const reason = await response.text();

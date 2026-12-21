@@ -65,16 +65,16 @@ const sendTimeLimitSeconds = 10;
  * no longer waited for.
  */
 const sendWithinTimeLimit = async (sendEmail: EmailSender, email: Email) => {
-	let timeLimit: ReturnType<typeof setTimeout> | undefined;
+	let timeLimitTimer: ReturnType<typeof setTimeout> | undefined;
 	const timeLimitPassed = new Promise<never>((_resolve, reject) => {
-		timeLimit = setTimeout(() => {
+		timeLimitTimer = setTimeout(() => {
 			reject(new Error(`Sending took longer than ${sendTimeLimitSeconds} seconds.`));
 		}, sendTimeLimitSeconds * 1000);
 	});
 	try {
 		await Promise.race([sendEmail(email), timeLimitPassed]);
 	} finally {
-		clearTimeout(timeLimit);
+		clearTimeout(timeLimitTimer);
 	}
 };
 
@@ -179,11 +179,16 @@ export const createSignIn = ({
 	 * one stored code per email, deleting the old one before adding the new one, so two of these running at once
 	 * can each delete the other's code and fail. Each new one therefore waits for this one to finish first. This
 	 * holds within one running copy of the API only; two copies on Vercel would need two requests within
-	 * milliseconds of each other to collide. It never fails: a failure is logged instead.
+	 * milliseconds of each other to collide. It never fails, so a failed one can't stop the next: Better Auth logs a
+	 * failure to send, and sendSignInEmailAfter logs a failure to make or store the code.
 	 */
 	let latestSignInEmailTask: Promise<void> = Promise.resolve();
 
-	// Makes, stores and emails the Grower a new code once the sign-in email task before it is done, logging any failure.
+	/*
+	 * Makes, stores and emails the Grower a new code once the sign-in email task before it is done. Better Auth
+	 * catches and logs a failure to send ("Failed to run background task"); this logs a failure to make or store the
+	 * code.
+	 */
 	const sendSignInEmailAfter = async (previousSignInEmailTask: Promise<void>) => {
 		await previousSignInEmailTask;
 		try {
@@ -192,7 +197,7 @@ export const createSignIn = ({
 			});
 		} catch (error) {
 			// The answer has already gone, so the failure can only be logged, for Vercel's logs.
-			console.error('The Grower’s sign-in email could not be sent.', error);
+			console.error('The Grower’s sign-in code could not be made or stored.', error);
 		}
 	};
 

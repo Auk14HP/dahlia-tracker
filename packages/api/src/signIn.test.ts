@@ -199,18 +199,32 @@ describe('requesting sign-in', () => {
 	});
 });
 
-describe('requesting sign-in for the Grower’s email', () => {
-	test('is answered without waiting for the email to finish sending', async () => {
-		// A sender whose email never finishes sending, such as when Resend is slow or down.
-		let markSendingStarted = () => {};
-		const sendingStarted = new Promise<void>((resolve) => {
-			markSendingStarted = resolve;
-		});
-		const stalledSender = () => {
+/*
+ * Returns a sender whose first email never finishes sending, such as when Resend hangs, and which keeps every email
+ * after it in sentEmails. sendingStarted settles once the first email has been handed to it.
+ */
+const createSenderThatHangsOnFirstEmail = () => {
+	let markSendingStarted = () => {};
+	const sendingStarted = new Promise<void>((resolve) => {
+		markSendingStarted = resolve;
+	});
+	let hasHung = false;
+	const sentEmails: Email[] = [];
+	const send: EmailSender = async (email) => {
+		if (!hasHung) {
+			hasHung = true;
 			markSendingStarted();
 			return new Promise<void>(() => {});
-		};
-		const stalledApi = await startTestApi({ sendEmail: stalledSender });
+		}
+		sentEmails.push(email);
+	};
+	return { send, sendingStarted, sentEmails };
+};
+
+describe('requesting sign-in for the Grower’s email', () => {
+	test('is answered without waiting for the email to finish sending', async () => {
+		const { send, sendingStarted } = createSenderThatHangsOnFirstEmail();
+		const stalledApi = await startTestApi({ sendEmail: send });
 		try {
 			const result = await stalledApi.query(requestSignInMutation, {
 				email: stalledApi.growerEmail,
@@ -225,22 +239,8 @@ describe('requesting sign-in for the Grower’s email', () => {
 	});
 
 	test('still emails the next code 10 seconds after an email that never finishes sending', async () => {
-		// A sender whose first email never finishes sending, such as when Resend hangs, and which keeps the rest.
-		let markSendingStarted = () => {};
-		const sendingStarted = new Promise<void>((resolve) => {
-			markSendingStarted = resolve;
-		});
-		let hasHung = false;
-		const sentEmails: Email[] = [];
-		const senderThatHangsOnce: EmailSender = async (email) => {
-			if (!hasHung) {
-				hasHung = true;
-				markSendingStarted();
-				return new Promise<void>(() => {});
-			}
-			sentEmails.push(email);
-		};
-		const hangingApi = await startTestApi({ sendEmail: senderThatHangsOnce });
+		const { send, sendingStarted, sentEmails } = createSenderThatHangsOnFirstEmail();
+		const hangingApi = await startTestApi({ sendEmail: send });
 		vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: testStartTime });
 		// The hung email's failure is logged, by Better Auth, which the test expects instead of failing on.
 		const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -251,11 +251,12 @@ describe('requesting sign-in for the Grower’s email', () => {
 
 			const sendTimeLimitMilliseconds = 10_000;
 			await vi.advanceTimersByTimeAsync(sendTimeLimitMilliseconds);
+			// Reading the outbox waits for the sending that requests started, whatever the outbox holds.
 			await hangingApi.readOutbox();
 
 			expect(sentEmails).toHaveLength(1);
 			expect(consoleError).toHaveBeenCalledWith(
-				expect.any(String),
+				expect.stringContaining('Failed to run background task'),
 				new Error('Sending took longer than 10 seconds.'),
 			);
 		} finally {
