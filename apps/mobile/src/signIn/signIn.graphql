@@ -1,0 +1,23 @@
+mutation RequestSignIn($email: String!) {
+	requestSignIn(email: $email) {
+		__typename
+		... on SignInEmailSent {
+			message
+		}
+		... on SignInRequestRefused {
+			message
+		}
+	}
+}
+
+mutation SignInWithCode($email: String!, $code: String!) {
+	signInWithCode(email: $email, code: $code) {
+		__typename
+		... on SignedIn {
+			sessionToken
+		}
+		... on SignInCodeRefused {
+			message
+		}
+	}
+}

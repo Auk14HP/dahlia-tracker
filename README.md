@@ -32,6 +32,10 @@ Everything finds the database through `DATABASE_URL` in `.env`, so any Postgres 
 2. In another terminal, start the phone app: `npm run mobile`.
 3. On the iPhone, on the same Wi-Fi as the Mac, install Expo Go from the App Store and scan the QR code the second command prints with the Camera app.
 
+### Signing in locally
+
+Only `GROWER_EMAIL` in `.env` can sign in, and locally no email is sent: the sign-in email, with its 6-digit code and its link, is printed in the terminal running `npm run dev`. Type the code into the phone app, or open the link in the Mac's browser. A `.env` copied before sign-in arrived lacks `GROWER_EMAIL` and `AUTH_SECRET`: copy both from `.env.example`.
+
 ### Which API the phone app calls
 
 `EXPO_PUBLIC_API_URL` tells the phone app where the API is. It is set on the Mac, in the command that starts the app, and Expo builds it into the app; it is not one of Vercel's settings. The `EXPO_PUBLIC_` prefix means it goes into the app's code, so it must never hold a secret. Left unset, the app calls the API on the Mac that served it.

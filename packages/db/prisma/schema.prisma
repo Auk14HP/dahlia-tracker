@@ -9,3 +9,82 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+// Sign-in (packages/api/src/signIn). The four models below are the tables Better Auth, the sign-in library,
+// reads and writes, with the fields it expects. The only person they hold is the Grower: Better Auth calls them
+// a user and their account.
+
+// The Grower, once they have signed in for the first time.
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+
+  @@map("user")
+}
+
+// One signed-in device: the phone's token or the browser's cookie holds the session's token.
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+// A way of signing in that Better Auth links to the Grower. Email codes need none, but Better Auth requires the table.
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+// A sign-in code waiting to be used: its hash, how many wrong guesses it has had, and when it expires.
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// How many sign-in requests one email, or one IP address, has made in one window of time, for rate limiting.
+model SignInRequestCount {
+  // "email:<address>" or "ip:<address>".
+  key         String
+  windowStart DateTime
+  count       Int
+
+  @@id([key, windowStart])
+}

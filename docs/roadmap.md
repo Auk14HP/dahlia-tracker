@@ -9,7 +9,7 @@ Milestones in build order. Each one gets its own `/to-spec` run when its turn co
 - Stack: TypeScript end to end (ADR-0001). npm workspaces monorepo (`apps/mobile`, `apps/web`, `packages/api`, `packages/db`), no Turborepo until builds get slow. Prisma ORM on Neon Postgres. GraphQL Yoga mounted in Next.js on Vercel (ADR-0003). Photos in Cloudflare R2. GraphQL Code Generator types both clients. Vitest for the API, Jest (jest-expo) for the phone app because React Native needs its preset, and Playwright for the web.
 - Web: Next.js with Apollo Client. Mobile: Expo / React Native with Redux Toolkit and RTK Query. The Redux story is the offline write queue, so writes are structured as commands from the start, even though offline mode is a stretch goal.
 - One Grower per deployment, and other growers self-host (ADR-0002).
-- Sign-in: the Grower signs in with an email magic link via Auth.js and Resend. The Grower is the email set in an environment variable, and no other email can sign in. The "check your inbox" response is the same for any email, and the form is rate-limited per email and per IP. Friends sign in with Invite Links the Grower sends them by hand, so no email ever goes to a Friend and no domain is needed (ADR-0004). Sessions are rolling, 90 days. The mobile app keeps its token in the iPhone keychain.
+- Sign-in: the Grower signs in through one email, sent with Resend, holding a 6-digit code for the phone and a link for the web, using Better Auth (ADR-0005). The Grower is the email set in an environment variable, and no other email can sign in. The "check your inbox" response is the same for any email, and the form is rate-limited per email and per IP. Friends sign in with Invite Links the Grower sends them by hand, so no email ever goes to a Friend and no domain is needed (ADR-0004). Sessions are rolling, 90 days. The mobile app keeps its token in the iPhone keychain.
 - iPhone: develop in Expo Go (free, needs the Mac dev server on home Wi-Fi). Decide on the $99/yr Apple account and TestFlight after March 2027.
 - Hosting stays $0/month as long as possible.
 - Varieties are never deleted. They become **Gone**.
@@ -44,7 +44,7 @@ Milestones in build order. Each one gets its own `/to-spec` run when its turn co
     - It shows Available split into budded and non-budded.
     - An optional price can be displayed, with no in-app payments.
 - **Friends**:
-    - The Grower adds them by name and generates an Invite Link to send them (ADR-0004). Whether a Friend also needs an email, and whether Friends are Auth.js users or `/join` makes their session itself, is decided at spec time.
+    - The Grower adds them by name and generates an Invite Link to send them (ADR-0004). Whether a Friend also needs an email, and whether Friends are Better Auth users or `/join` makes their session itself, is decided at spec time.
     - An Invite Link works once and expires after a few days. The Grower can cancel an unused one, and generate a new one for the same Friend for a new device or a new spring.
     - The Grower can remove a Friend's access, which ends their sessions and cancels their unused links.
     - Someone who isn't signed in as a Friend sees "Ask the Grower for an invite" when trying to reserve.
