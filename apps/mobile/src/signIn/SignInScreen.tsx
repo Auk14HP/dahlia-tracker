@@ -1,10 +1,19 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+	KeyboardAvoidingView,
+	Platform,
+	Pressable,
+	ScrollView,
+	StyleSheet,
+	Text,
+	TextInput,
+} from 'react-native';
 import { useRequestSignInMutation, useSignInWithCodeMutation } from '../api/generated';
 
 /*
  * The Grower's sign-in: they type their email and get an email with a 6-digit code, then type the code. Each step's
- * answer shows under its field.
+ * answer shows under its field. The iPhone's number pad has no return key and covers the lower half of the screen, so
+ * the screen moves up above the keyboard, and a tap on a button works while the keyboard is open.
  */
 export const SignInScreen = () => {
 	const [email, setEmail] = useState('');
@@ -19,57 +28,68 @@ export const SignInScreen = () => {
 		signInAnswer?.__typename === 'SignInCodeRefused' ? signInAnswer.message : undefined;
 
 	return (
-		<View style={styles.screen}>
-			<Text style={styles.label}>Email</Text>
-			<TextInput
-				style={styles.field}
-				accessibilityLabel="Email"
-				value={email}
-				onChangeText={setEmail}
-				keyboardType="email-address"
-				autoCapitalize="none"
-				autoComplete="email"
-				autoCorrect={false}
-			/>
-			<Pressable
-				style={styles.button}
-				accessibilityRole="button"
-				onPress={() => requestSignIn({ email })}
-				disabled={requestState.isLoading}
+		<KeyboardAvoidingView
+			style={styles.screen}
+			behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+		>
+			<ScrollView
+				contentContainerStyle={styles.content}
+				keyboardShouldPersistTaps="handled"
+				keyboardDismissMode="on-drag"
 			>
-				<Text style={styles.buttonText}>Email me a code</Text>
-			</Pressable>
-			{requestAnswer && <Text style={styles.answer}>{requestAnswer.message}</Text>}
-			{requestState.error && <Text style={styles.answer}>Can’t reach the Dahlia server</Text>}
+				<Text style={styles.label}>Email</Text>
+				<TextInput
+					style={styles.field}
+					accessibilityLabel="Email"
+					value={email}
+					onChangeText={setEmail}
+					keyboardType="email-address"
+					autoCapitalize="none"
+					autoComplete="email"
+					autoCorrect={false}
+				/>
+				<Pressable
+					style={styles.button}
+					accessibilityRole="button"
+					onPress={() => requestSignIn({ email })}
+					disabled={requestState.isLoading}
+				>
+					<Text style={styles.buttonText}>Email me a code</Text>
+				</Pressable>
+				{requestAnswer && <Text style={styles.answer}>{requestAnswer.message}</Text>}
+				{requestState.error && (
+					<Text style={styles.answer}>Can’t reach the Dahlia server</Text>
+				)}
 
-			{isCodeAsked && (
-				<>
-					<Text style={styles.label}>Code</Text>
-					<TextInput
-						style={styles.field}
-						accessibilityLabel="Code"
-						value={code}
-						onChangeText={setCode}
-						keyboardType="number-pad"
-						autoComplete="one-time-code"
-						textContentType="oneTimeCode"
-						maxLength={6}
-					/>
-					<Pressable
-						style={styles.button}
-						accessibilityRole="button"
-						onPress={() => signInWithCode({ email, code })}
-						disabled={signInState.isLoading}
-					>
-						<Text style={styles.buttonText}>Sign in</Text>
-					</Pressable>
-					{codeRefusal && <Text style={styles.answer}>{codeRefusal}</Text>}
-					{signInState.error && (
-						<Text style={styles.answer}>Can’t reach the Dahlia server</Text>
-					)}
-				</>
-			)}
-		</View>
+				{isCodeAsked && (
+					<>
+						<Text style={styles.label}>Code</Text>
+						<TextInput
+							style={styles.field}
+							accessibilityLabel="Code"
+							value={code}
+							onChangeText={setCode}
+							keyboardType="number-pad"
+							autoComplete="one-time-code"
+							textContentType="oneTimeCode"
+							maxLength={6}
+						/>
+						<Pressable
+							style={styles.button}
+							accessibilityRole="button"
+							onPress={() => signInWithCode({ email, code })}
+							disabled={signInState.isLoading}
+						>
+							<Text style={styles.buttonText}>Sign in</Text>
+						</Pressable>
+						{codeRefusal && <Text style={styles.answer}>{codeRefusal}</Text>}
+						{signInState.error && (
+							<Text style={styles.answer}>Can’t reach the Dahlia server</Text>
+						)}
+					</>
+				)}
+			</ScrollView>
+		</KeyboardAvoidingView>
 	);
 };
 
@@ -77,6 +97,9 @@ const styles = StyleSheet.create({
 	screen: {
 		flex: 1,
 		backgroundColor: '#fff',
+	},
+	content: {
+		flexGrow: 1,
 		justifyContent: 'center',
 		padding: 24,
 		gap: 12,
