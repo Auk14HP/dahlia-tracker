@@ -149,6 +149,28 @@ export const createSignIn = ({
 		}
 	};
 
+	/*
+	 * The newest sign-in email's background work: making and storing its code, then sending it. Better Auth keeps
+	 * one stored code per email, deleting the old one before adding the new one, so two of these running at once
+	 * can each delete the other's code and fail. Each new one therefore waits for this one to finish first. This
+	 * holds within one running copy of the API only; two copies on Vercel would need two requests within
+	 * milliseconds of each other to collide. It never fails: a failure is logged instead.
+	 */
+	let latestSignInEmail: Promise<void> = Promise.resolve();
+
+	// Makes, stores and emails the Grower a new code once the sign-in email before it is done, logging any failure.
+	const sendSignInEmailAfterLatest = async (previousSignInEmail: Promise<void>) => {
+		await previousSignInEmail;
+		try {
+			await auth.api.sendVerificationOTP({
+				body: { email: normalizedGrowerEmail, type: 'sign-in' },
+			});
+		} catch (error) {
+			// The answer has already gone, so the failure can only be logged, for Vercel's logs.
+			console.error('The Grower’s sign-in email could not be sent.', error);
+		}
+	};
+
 	return {
 		/*
 		 * Counts a sign-in request against the rate limits and, if they allow it and the email is the Grower's,
@@ -159,13 +181,8 @@ export const createSignIn = ({
 			const normalizedEmail = normalizeEmail(email);
 			const verdict = await countSignInRequest(db, { email: normalizedEmail, ipAddress });
 			if (verdict === 'allowed' && isGrowerEmail(email)) {
-				const signInEmailSent = auth.api
-					.sendVerificationOTP({ body: { email: normalizedEmail, type: 'sign-in' } })
-					.catch((error: unknown) => {
-						// The answer has already gone, so the failure can only be logged, for Vercel's logs.
-						console.error('The Grower’s sign-in email could not be sent.', error);
-					});
-				runAfterResponse(signInEmailSent);
+				latestSignInEmail = sendSignInEmailAfterLatest(latestSignInEmail);
+				runAfterResponse(latestSignInEmail);
 			}
 			return verdict;
 		},

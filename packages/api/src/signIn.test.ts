@@ -213,6 +213,27 @@ describe('requesting sign-in for the Grower’s email', () => {
 			await stalledApi.stop();
 		}
 	});
+
+	test('several times at once, as a quick run of taps does, emails every one', async () => {
+		/*
+		 * Overlapping requests lost an email only now and then, so the burst is repeated, each a day after the last to
+		 * stay within the rate limits.
+		 */
+		const burstCount = 20;
+		const requestsPerBurst = 5;
+		for (let burst = 1; burst <= burstCount; burst += 1) {
+			testStartTime += dayMilliseconds;
+			vi.setSystemTime(testStartTime);
+			await api.clearOutbox();
+			const requests = Array.from({ length: requestsPerBurst }, () =>
+				api.query(requestSignInMutation, { email: api.growerEmail }),
+			);
+
+			await Promise.all(requests);
+
+			expect(await api.readOutbox(), `burst ${burst}`).toHaveLength(requestsPerBurst);
+		}
+	});
 });
 
 describe('requesting sign-in too often', () => {
