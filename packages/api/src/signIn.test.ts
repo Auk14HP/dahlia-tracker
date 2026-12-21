@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { signInFromLinkPath } from './index.ts';
+import type { Email, EmailSender } from './signIn/email.ts';
 import { startTestApi, testApiUrl, type TestApi } from './testing.ts';
 
 let api: TestApi;
@@ -15,11 +16,16 @@ beforeAll(async () => {
  */
 let testStartTime = new Date('2027-03-01T08:00:00Z').getTime();
 const dayMilliseconds = 24 * 60 * 60 * 1000;
-beforeEach(async () => {
-	vi.useFakeTimers({ toFake: ['Date'] });
+
+// Moves the clock to a day after the last start, and empties the outbox once the sending before it has finished.
+const startNextDay = async () => {
 	testStartTime += dayMilliseconds;
 	vi.setSystemTime(testStartTime);
 	await api.clearOutbox();
+};
+beforeEach(async () => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	await startNextDay();
 });
 
 afterEach(() => {
@@ -84,16 +90,20 @@ const codeRefusedAnswer = {
 	},
 };
 
-// Asks for sign-in as the Grower and returns the 6-digit code from the email it sends.
-const requestSignInCode = async () => {
-	await api.query(requestSignInMutation, { email: api.growerEmail });
-	const outbox = await api.readOutbox();
-	const signInEmail = outbox.at(-1);
+// Returns the 6-digit code in the sign-in email.
+const readSignInCode = (signInEmail: Email | undefined) => {
 	const [code] = signInEmail?.text.match(/\b\d{6}\b/) ?? [];
 	if (!code) {
 		throw new Error('The Grower got no sign-in code.');
 	}
 	return code;
+};
+
+// Asks for sign-in as the Grower and returns the 6-digit code from the email it sends.
+const requestSignInCode = async () => {
+	await api.query(requestSignInMutation, { email: api.growerEmail });
+	const outbox = await api.readOutbox();
+	return readSignInCode(outbox.at(-1));
 };
 
 // Sends the code as the phone app does and returns the answer.
@@ -214,6 +224,46 @@ describe('requesting sign-in for the Grower’s email', () => {
 		}
 	});
 
+	test('still emails the next code 10 seconds after an email that never finishes sending', async () => {
+		// A sender whose first email never finishes sending, such as when Resend hangs, and which keeps the rest.
+		let markSendingStarted = () => {};
+		const sendingStarted = new Promise<void>((resolve) => {
+			markSendingStarted = resolve;
+		});
+		let hasHung = false;
+		const sentEmails: Email[] = [];
+		const senderThatHangsOnce: EmailSender = async (email) => {
+			if (!hasHung) {
+				hasHung = true;
+				markSendingStarted();
+				return new Promise<void>(() => {});
+			}
+			sentEmails.push(email);
+		};
+		const hangingApi = await startTestApi({ sendEmail: senderThatHangsOnce });
+		vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: testStartTime });
+		// The hung email's failure is logged, by Better Auth, which the test expects instead of failing on.
+		const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			await hangingApi.query(requestSignInMutation, { email: hangingApi.growerEmail });
+			await sendingStarted;
+			await hangingApi.query(requestSignInMutation, { email: hangingApi.growerEmail });
+
+			const sendTimeLimitMilliseconds = 10_000;
+			await vi.advanceTimersByTimeAsync(sendTimeLimitMilliseconds);
+			await hangingApi.readOutbox();
+
+			expect(sentEmails).toHaveLength(1);
+			expect(consoleError).toHaveBeenCalledWith(
+				expect.any(String),
+				new Error('Sending took longer than 10 seconds.'),
+			);
+		} finally {
+			consoleError.mockRestore();
+			await hangingApi.stop();
+		}
+	});
+
 	test('several times at once, as a quick run of taps does, emails every one', async () => {
 		/*
 		 * Overlapping requests lost an email only now and then, so the burst is repeated, each a day after the last to
@@ -222,9 +272,7 @@ describe('requesting sign-in for the Grower’s email', () => {
 		const burstCount = 20;
 		const requestsPerBurst = 5;
 		for (let burst = 1; burst <= burstCount; burst += 1) {
-			testStartTime += dayMilliseconds;
-			vi.setSystemTime(testStartTime);
-			await api.clearOutbox();
+			await startNextDay();
 			const requests = Array.from({ length: requestsPerBurst }, () =>
 				api.query(requestSignInMutation, { email: api.growerEmail }),
 			);
@@ -233,6 +281,25 @@ describe('requesting sign-in for the Grower’s email', () => {
 
 			expect(await api.readOutbox(), `burst ${burst}`).toHaveLength(requestsPerBurst);
 		}
+	});
+
+	test('several times at once leaves only the code in the last email working', async () => {
+		const requestCount = 5;
+		const requests = Array.from({ length: requestCount }, () =>
+			api.query(requestSignInMutation, { email: api.growerEmail }),
+		);
+		await Promise.all(requests);
+		const outbox = await api.readOutbox();
+		const firstCode = readSignInCode(outbox.at(0));
+		const lastCode = readSignInCode(outbox.at(-1));
+
+		const firstCodeResult = await sendSignInCode(firstCode);
+		const lastCodeResult = await sendSignInCode(lastCode);
+
+		expect(firstCodeResult).toEqual(codeRefusedAnswer);
+		expect(lastCodeResult).toMatchObject({
+			data: { signInWithCode: { __typename: 'SignedIn' } },
+		});
 	});
 });
 

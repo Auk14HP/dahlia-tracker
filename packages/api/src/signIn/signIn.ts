@@ -13,7 +13,7 @@ import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { bearer } from 'better-auth/plugins/bearer';
 import { emailOTP } from 'better-auth/plugins/email-otp';
-import type { EmailSender } from './email.ts';
+import type { Email, EmailSender } from './email.ts';
 import { countSignInRequest } from './rateLimit.ts';
 
 export type SignInSettings = {
@@ -52,6 +52,31 @@ const codeLifetimeSeconds = 10 * 60;
 const sessionLifetimeDays = 90;
 
 const secondsPerDay = 24 * 60 * 60;
+
+/*
+ * How long sending one sign-in email may take before it counts as failed. Each sign-in email waits for the one
+ * before it, so without this an email that never finishes sending, such as when Resend hangs, would hold up every
+ * one after it.
+ */
+const sendTimeLimitSeconds = 10;
+
+/*
+ * Sends the email, or fails once the time limit passes first. A send that runs out of time is not cancelled, only
+ * no longer waited for.
+ */
+const sendWithinTimeLimit = async (sendEmail: EmailSender, email: Email) => {
+	let timeLimit: ReturnType<typeof setTimeout> | undefined;
+	const timeLimitPassed = new Promise<never>((_resolve, reject) => {
+		timeLimit = setTimeout(() => {
+			reject(new Error(`Sending took longer than ${sendTimeLimitSeconds} seconds.`));
+		}, sendTimeLimitSeconds * 1000);
+	});
+	try {
+		await Promise.race([sendEmail(email), timeLimitPassed]);
+	} finally {
+		clearTimeout(timeLimit);
+	}
+};
 
 // Returns the sign-in email for the code, with the link that does the same in a browser.
 const composeSignInEmail = ({
@@ -121,7 +146,7 @@ export const createSignIn = ({
 						code: otp,
 						linkUrl: linkUrl.toString(),
 					});
-					await sendEmail(signInEmail);
+					await sendWithinTimeLimit(sendEmail, signInEmail);
 				},
 			}),
 			// Lets the phone app send its session token in an Authorization header instead of a cookie.
@@ -156,11 +181,11 @@ export const createSignIn = ({
 	 * holds within one running copy of the API only; two copies on Vercel would need two requests within
 	 * milliseconds of each other to collide. It never fails: a failure is logged instead.
 	 */
-	let latestSignInEmail: Promise<void> = Promise.resolve();
+	let latestSignInEmailTask: Promise<void> = Promise.resolve();
 
-	// Makes, stores and emails the Grower a new code once the sign-in email before it is done, logging any failure.
-	const sendSignInEmailAfterLatest = async (previousSignInEmail: Promise<void>) => {
-		await previousSignInEmail;
+	// Makes, stores and emails the Grower a new code once the sign-in email task before it is done, logging any failure.
+	const sendSignInEmailAfter = async (previousSignInEmailTask: Promise<void>) => {
+		await previousSignInEmailTask;
 		try {
 			await auth.api.sendVerificationOTP({
 				body: { email: normalizedGrowerEmail, type: 'sign-in' },
@@ -181,8 +206,8 @@ export const createSignIn = ({
 			const normalizedEmail = normalizeEmail(email);
 			const verdict = await countSignInRequest(db, { email: normalizedEmail, ipAddress });
 			if (verdict === 'allowed' && isGrowerEmail(email)) {
-				latestSignInEmail = sendSignInEmailAfterLatest(latestSignInEmail);
-				runAfterResponse(latestSignInEmail);
+				latestSignInEmailTask = sendSignInEmailAfter(latestSignInEmailTask);
+				runAfterResponse(latestSignInEmailTask);
 			}
 			return verdict;
 		},
