@@ -64,11 +64,12 @@ export const startTestApi = async ({
 		await Promise.all(backgroundTasks);
 	};
 	// Returns a request handler on the test database, with a session key of its own.
-	const createHandlerWithNewSecret = () =>
-		createRequestHandler({
+	const createHandlerWithNewSecret = () => {
+		const authSecret = randomBytes(authSecretByteCount).toString('base64');
+		return createRequestHandler({
 			db,
 			growerEmail: testGrowerEmail,
-			authSecret: randomBytes(authSecretByteCount).toString('base64'),
+			authSecret,
 			sendEmail: sendEmail ?? outbox.send,
 			webUrl: testApiUrl,
 			runAfterResponse: (task) => {
@@ -77,6 +78,7 @@ export const startTestApi = async ({
 			},
 			isProduction,
 		});
+	};
 	let handleRequest = createHandlerWithNewSecret();
 
 	/*
