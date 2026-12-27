@@ -149,13 +149,17 @@ export const createSignIn = ({
 					await sendWithinTimeLimit(sendEmail, signInEmail);
 				},
 			}),
-			// Lets the phone app send its session token in an Authorization header instead of a cookie.
-			bearer(),
+			/*
+			 * Lets the phone app send its session token in an Authorization header instead of a cookie. Only a token
+			 * with its signature is accepted, as in a cookie: the database stores tokens without one, so reading the
+			 * database isn't enough to sign in.
+			 */
+			bearer({ requireSignature: true }),
 		],
 	});
 
 	/*
-	 * Exchanges the Grower's code for a new session. Returns the session's token and the Set-Cookie lines that
+	 * Exchanges the Grower's code for a new session. Returns the session's signed token and the Set-Cookie lines that
 	 * hold it for a browser, or undefined when the email isn't the Grower's or the code is wrong, used, or expired.
 	 */
 	const startSession = async ({ email, code }: { email: string; code: string }) => {
@@ -163,11 +167,13 @@ export const createSignIn = ({
 			return undefined;
 		}
 		try {
-			const { headers, response } = await auth.api.signInEmailOTP({
+			const { headers } = await auth.api.signInEmailOTP({
 				body: { email: normalizedGrowerEmail, otp: code.trim() },
 				returnHeaders: true,
 			});
-			return { sessionToken: response.token, setCookies: headers.getSetCookie() };
+			// The bearer plugin puts the token and its signature here. The response's own token has no signature.
+			const sessionToken = headers.get('set-auth-token') ?? undefined;
+			return { sessionToken, setCookies: headers.getSetCookie() };
 		} catch {
 			// Better Auth refuses a wrong, used, or expired code, and one guessed wrong too often, by throwing.
 			return undefined;

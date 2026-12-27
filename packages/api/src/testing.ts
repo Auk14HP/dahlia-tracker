@@ -31,6 +31,10 @@ export type TestApi = {
 	readOutbox: () => Promise<Email[]>;
 	// Empties the outbox, once the sending that requests started has finished.
 	clearOutbox: () => Promise<void>;
+	/*
+	 * Restarts the API with a new session key, on the same database, as changing AUTH_SECRET on a deployment does.
+	 */
+	changeAuthSecret: () => void;
 	// Deletes the test database.
 	stop: () => Promise<void>;
 };
@@ -59,19 +63,21 @@ export const startTestApi = async ({
 	const finishBackgroundTasks = async () => {
 		await Promise.all(backgroundTasks);
 	};
-	const authSecret = randomBytes(authSecretByteCount).toString('base64');
-	const handleRequest = createRequestHandler({
-		db,
-		growerEmail: testGrowerEmail,
-		authSecret,
-		sendEmail: sendEmail ?? outbox.send,
-		webUrl: testApiUrl,
-		runAfterResponse: (task) => {
-			backgroundTasks.add(task);
-			void task.finally(() => backgroundTasks.delete(task));
-		},
-		isProduction,
-	});
+	// Returns a request handler on the test database, with a session key of its own.
+	const createHandlerWithNewSecret = () =>
+		createRequestHandler({
+			db,
+			growerEmail: testGrowerEmail,
+			authSecret: randomBytes(authSecretByteCount).toString('base64'),
+			sendEmail: sendEmail ?? outbox.send,
+			webUrl: testApiUrl,
+			runAfterResponse: (task) => {
+				backgroundTasks.add(task);
+				void task.finally(() => backgroundTasks.delete(task));
+			},
+			isProduction,
+		});
+	let handleRequest = createHandlerWithNewSecret();
 
 	/*
 	 * Passes the handler the request's plain parts, not the Request itself. Under Jest, Expo replaces Request and
@@ -109,6 +115,9 @@ export const startTestApi = async ({
 		clearOutbox: async () => {
 			await finishBackgroundTasks();
 			outbox.emails.length = 0;
+		},
+		changeAuthSecret: () => {
+			handleRequest = createHandlerWithNewSecret();
 		},
 		stop: drop,
 	};

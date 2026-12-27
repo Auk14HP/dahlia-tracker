@@ -500,6 +500,37 @@ describe('a session', () => {
 	});
 });
 
+describe('a session, once AUTH_SECRET is changed,', () => {
+	test('is refused on the phone', async () => {
+		const sessionToken = await signInOnPhone();
+		api.changeAuthSecret();
+
+		const result = await queryViewerOnPhone(sessionToken);
+
+		expect(result).toEqual(signedOutViewerAnswer);
+	});
+
+	test('is refused in the browser', async () => {
+		await requestSignInCode();
+		const response = await pressSignInOnLinkPage();
+		const sessionCookie = readSessionCookie(response);
+		api.changeAuthSecret();
+
+		const result = await queryViewerInBrowser(sessionCookie);
+
+		expect(result).toEqual(signedOutViewerAnswer);
+	});
+});
+
+test('a phone’s session token without its signature, as the database stores it, is refused', async () => {
+	const sessionToken = await signInOnPhone();
+	const [unsignedToken] = sessionToken.split('.');
+
+	const result = await queryViewerOnPhone(unsignedToken);
+
+	expect(result).toEqual(signedOutViewerAnswer);
+});
+
 describe('signing out', () => {
 	const signOutMutation = /* GraphQL */ `
 		mutation SignOut {
