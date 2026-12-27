@@ -51,6 +51,7 @@ Milestones in build order. Each one gets its own `/to-spec` run when its turn co
     - Friends don't see each other's Reservations.
 - **Reservations**:
     - Instant, and they reduce Available right away.
+    - Two Friends reserving the last tubers of a Variety at once can't both get them. The database enforces this, because on Vercel each request may run in a different copy of the API: one short transaction locks the Variety's row (`SELECT … FOR UPDATE`), checks what is Available, and saves the Reservation. Anything else that lowers Available, such as raising a Keep Count, takes the same lock. A test reserves the last tubers from several requests at once.
     - There can be an optional per-Variety cap per Friend, set when the Storefront opens.
     - The Grower can cancel one, with an optional note.
     - Fulfilling records the actual count handed over and how many were budded (budded first). Any shortfall is either **rotted** (leaves inventory) or **back to Available**.
