@@ -7,7 +7,10 @@ beforeAll(async () => {
 	api = await startTestApi();
 });
 
-// Stops the API if beforeAll started it. When Postgres isn't running it didn't, and that failure is the one to report.
+/*
+ * Stops the API. If beforeAll couldn't start it, such as when Postgres isn't running, there is nothing to stop, and
+ * the test run reports beforeAll's error.
+ */
 afterAll(async () => {
 	await api?.stop();
 });

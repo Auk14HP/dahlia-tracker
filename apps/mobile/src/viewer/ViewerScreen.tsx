@@ -1,15 +1,19 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { useViewerQuery } from '../api/generated';
+import { HomeScreen } from '../home/HomeScreen';
+import { SignInScreen } from '../signIn/SignInScreen';
 
-// Shows whether the Grower is signed in, the first thing the app asks the API.
+// Asks the API who is signed in, then shows the Grower's home screen, or the sign-in screen to anyone else.
 export const ViewerScreen = () => {
 	const { data, error, isLoading } = useViewerQuery();
+	if (data) {
+		return data.viewer.isGrower ? <HomeScreen /> : <SignInScreen />;
+	}
 	return (
 		<View style={styles.screen}>
 			<Text style={styles.status}>
 				{isLoading && 'Loading…'}
 				{error && 'Can’t reach the Dahlia server'}
-				{data && (data.viewer.isSignedIn ? 'Signed in' : 'Not signed in')}
 			</Text>
 		</View>
 	);

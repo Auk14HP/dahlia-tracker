@@ -306,7 +306,7 @@ note "Check DATABASE_URL and DATABASE_URL_UNPOOLED are already listed: Neon's in
 pause "Press Enter once all three are saved."
 
 stage "Vercel: the session secret"
-say "Sign-in (Auth.js) signs the Grower's sessions with AUTH_SECRET. Production and previews each get"
+say "Sign-in (Better Auth) signs the Grower's sessions with AUTH_SECRET. Production and previews each get"
 say "their own, so a preview can never make a session production accepts. Changing it later signs"
 say "everyone out, and nothing else."
 step "In the same Environment Variables page, add AUTH_SECRET for Production only, marked Sensitive where"
