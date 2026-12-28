@@ -21,6 +21,7 @@ Judgement calls for review. Anything mechanical is enforced by `npm run check` (
 ## Comments
 
 - A comment is plain explanation for a reader new to the code: first what the code does, then why, in whole sentences and the Grower's terms. Spell out shorthand coined while writing.
+- A comment makes sense read alone. It names the exact thing it means: which button ("Sign in"), which failure (`beforeAll`'s), which value. Each "it" and "that" points at one thing in the same or the previous sentence.
 - Speak from the vantage of the code the comment sits on, describing only what it does and knows. A pure function's comment says what it returns.
 - Describe each GraphQL type and field in the schema with a description string: codegen copies it onto the generated types, so both apps see it.
 
@@ -28,6 +29,10 @@ Judgement calls for review. Anything mechanical is enforced by `npm run check` (
 
 - Define a helper at module level when it reads no props, state or hooks, passing in what it needs. Only what reads the component's own state lives inside it.
 - Every API call goes through RTK Query, through a hook generated from a `.graphql` file beside the screen that uses it. Screens never call `fetch` themselves.
+
+## ADRs
+
+- Once an ADR covers more than one decision or cost, give each its own short section under a heading. The one-paragraph form is for a single decision. A change that adds to an ADR splits it when it crosses that line.
 
 ## Wording
 
@@ -54,6 +59,7 @@ Judgement calls for review. Anything mechanical is enforced by `npm run check` (
 - Test at the two seams, never against internals (Prisma calls, Redux state, private functions):
     - **API tests** (Vitest, `packages/api`) send real GraphQL to the request handler in-process, as the Grower or anonymously, against a throwaway Postgres database (`startTestApi`). They drive commands and assert on what queries then return.
     - **Screen tests** (Jest with React Native Testing Library, `apps/mobile`) render the app with the real store, its fetch answered by that same in-process handler, and drive it through what the Grower sees and can do.
+- A claim that a comment, doc or script makes about how sign-in, permissions or a library behaves, such as "changing `AUTH_SECRET` signs out every device", has a test at one of these seams that proves it. Without one, add the test or cut the claim back to what is proved.
 - Describe scenarios in the Grower's terms, using `GLOSSARY.md` words.
 - Find an element by [Testing Library's query priority](https://testing-library.com/docs/queries/about#priority), as a person finds it: role, label, placeholder, text or display value first. A test ID comes last, for an element nothing on screen names.
 - Set-up that two tests in a file share becomes a module-level test helper (`showApp`), so each test shows only what it is about. Once a helper exists, call it wherever its steps appear.

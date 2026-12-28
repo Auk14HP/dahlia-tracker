@@ -73,6 +73,13 @@ export default defineConfig([
 					message:
 						'Playwright waits forever on timeout: 0. To look once, read the state directly, as `await locator.isVisible()` does.',
 				},
+				// A length of time counted out in milliseconds, such as 15 * 60 * 1000.
+				{
+					selector:
+						"VariableDeclarator[id.name!=/[mM]illiseconds$/] > BinaryExpression[operator='*'][right.value=1000]",
+					message:
+						'Say the unit in the name: end it in Milliseconds, as in fifteenMinutesInMilliseconds.',
+				},
 				{
 					selector:
 						'VariableDeclarator[id.name=/^render[A-Z]/] > ArrowFunctionExpression',
