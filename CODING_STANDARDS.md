@@ -1,6 +1,6 @@
 # Coding standards
 
-Judgement calls for review. Anything mechanical is enforced by `npm run check` (ESLint, Prettier, TypeScript, GraphQL codegen) instead of written here. Architecture decisions live in `docs/adr/`; domain words in `GLOSSARY.md`. Adapted from CribbageTournament's: the Naming, Readability, Comments and Tests rules are the same, with this project's examples.
+Judgement calls for review. Anything mechanical is enforced by `npm run check` (ESLint, Prettier, TypeScript, GraphQL codegen) instead of written here. Architecture decisions live in `docs/adr/`; domain words in `GLOSSARY.md`. Adapted from CribbageTournament's: the Naming, Readability, Comments and Tests rules started from its rules, with this project's examples and additions.
 
 ## Naming
 
@@ -32,7 +32,7 @@ Judgement calls for review. Anything mechanical is enforced by `npm run check` (
 
 ## ADRs
 
-- Once an ADR covers more than one decision or cost, give each its own short section under a heading. The one-paragraph form is for a single decision. A change that adds to an ADR splits it when it crosses that line.
+- Once an ADR covers more than one decision or cost, split it into short sections under headings. Related costs can share one, as bullets. The one-paragraph form is for a single decision. A change that adds to an ADR splits it when it crosses that line.
 
 ## Wording
 
@@ -59,7 +59,7 @@ Judgement calls for review. Anything mechanical is enforced by `npm run check` (
 - Test at the two seams, never against internals (Prisma calls, Redux state, private functions):
     - **API tests** (Vitest, `packages/api`) send real GraphQL to the request handler in-process, as the Grower or anonymously, against a throwaway Postgres database (`startTestApi`). They drive commands and assert on what queries then return.
     - **Screen tests** (Jest with React Native Testing Library, `apps/mobile`) render the app with the real store, its fetch answered by that same in-process handler, and drive it through what the Grower sees and can do.
-- A claim that a comment, doc or script makes about how sign-in, permissions or a library behaves, such as "changing `AUTH_SECRET` signs out every device", has a test at one of these seams that proves it. Without one, add the test or cut the claim back to what is proved.
+- A claim that a comment, doc or script makes about how sign-in, permissions or a library behaves in the apps or the API, such as "changing `AUTH_SECRET` signs out every device", has a test at one of these seams that proves it. Without one, add the test or cut the claim back to what is proved.
 - Describe scenarios in the Grower's terms, using `GLOSSARY.md` words.
 - Find an element by [Testing Library's query priority](https://testing-library.com/docs/queries/about#priority), as a person finds it: role, label, placeholder, text or display value first. A test ID comes last, for an element nothing on screen names.
 - Set-up that two tests in a file share becomes a module-level test helper (`showApp`), so each test shows only what it is about. Once a helper exists, call it wherever its steps appear.

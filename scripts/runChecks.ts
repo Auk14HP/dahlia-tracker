@@ -55,14 +55,14 @@ type PackageJson = {
 
 // Returns the package.json in the folder, given from the repo root, such as packages/api.
 const readPackageJsonAsync = async (folder: string) => {
-	const packageJson = await readFile(
+	const packageJsonText = await readFile(
 		new URL(`../${folder}/package.json`, import.meta.url),
 		'utf8',
 	);
-	return JSON.parse(packageJson) as PackageJson;
+	return JSON.parse(packageJsonText) as PackageJson;
 };
 
-// Returns a check for each workspace that has tests, so they run at the same time.
+// Returns one check for each workspace that has tests.
 const findTestChecksAsync = async () => {
 	const { workspaces = [] } = await readPackageJsonAsync('.');
 	const testChecks: Check[] = [];
@@ -81,8 +81,8 @@ const findTestChecksAsync = async () => {
 const testChecks = await findTestChecksAsync();
 
 /*
- * The checks that run at the same time, each list in order. Lint waits for type-check, because type-check writes
- * the web app's Next.js types, which lint reads.
+ * The checks, as lists that run at the same time. The checks within one list run in order: lint waits for
+ * type-check, because type-check writes the web app's Next.js types, which lint reads.
  */
 const checkLists = [
 	[composeScriptCheck('codegen:check')],

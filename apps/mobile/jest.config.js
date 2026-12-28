@@ -28,7 +28,10 @@ module.exports = {
 	 * files. Jest adds this to the preset's own.
 	 */
 	transform: { '\\.mjs$': expoPreset.transform['\\.[jt]sx?$'] },
-	setupFilesAfterEnv: ['<rootDir>/jest/failOnConsoleOutput.ts'],
+	setupFilesAfterEnv: [
+		'<rootDir>/jest/failOnConsoleOutput.ts',
+		'<rootDir>/jest/allowSlowScreens.ts',
+	],
 	// Each test file creates and migrates its own throwaway database first, which takes a few seconds.
 	testTimeout: 60_000,
 	restoreMocks: true,

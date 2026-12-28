@@ -11,8 +11,21 @@ const dockerStartLimitSeconds = 120;
 // How long to wait before asking again whether Docker has started.
 const retryDelayMilliseconds = 1000;
 
+/*
+ * How long Docker gets to say whether it's running. A stuck Docker Desktop accepts the question and never answers,
+ * which would otherwise hold this script up for good.
+ */
+const dockerAnswerLimitMilliseconds = 5000;
+
 // Returns whether Docker is running, which it is once `docker info` can reach it.
-const isDockerRunning = () => spawnSync('docker', ['info'], { stdio: 'ignore' }).status === 0;
+const isDockerRunning = () => {
+	const dockerInfo = spawnSync('docker', ['info'], {
+		stdio: 'ignore',
+		timeout: dockerAnswerLimitMilliseconds,
+		killSignal: 'SIGKILL',
+	});
+	return dockerInfo.status === 0;
+};
 
 // Opens Docker Desktop behind the other windows and waits until Docker is running.
 const startDockerDesktopAsync = async () => {
