@@ -18,7 +18,7 @@ export const api = generatedApi.enhanceEndpoints({
 					return;
 				}
 				const { sessionTokenStorage } = extra as ApiSettings;
-				await sessionTokenStorage.save(result.sessionToken);
+				await sessionTokenStorage.saveAsync(result.sessionToken);
 				dispatch(generatedApi.util.invalidateTags(['Viewer']));
 			},
 		},
@@ -34,7 +34,7 @@ export const api = generatedApi.enhanceEndpoints({
 				} catch {
 					// The API refused or couldn't be reached: the phone signs out all the same.
 				}
-				await sessionTokenStorage.clear();
+				await sessionTokenStorage.clearAsync();
 				dispatch(generatedApi.util.invalidateTags(['Viewer']));
 			},
 		},

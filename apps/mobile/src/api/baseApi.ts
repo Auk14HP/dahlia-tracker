@@ -52,7 +52,7 @@ const sendGraphqlRequest: BaseQueryFn<GraphqlRequest, unknown, ApiError> = async
 	const query = String(document);
 	const requestBody = JSON.stringify({ query, variables });
 	try {
-		const sessionToken = await sessionTokenStorage.read();
+		const sessionToken = await sessionTokenStorage.readAsync();
 		const response = await fetch(`${apiUrl}${graphqlPath}`, {
 			method: 'POST',
 			headers: composeHeaders(sessionToken),
@@ -70,7 +70,11 @@ const sendGraphqlRequest: BaseQueryFn<GraphqlRequest, unknown, ApiError> = async
 export const baseApi = createApi({
 	reducerPath: 'api',
 	baseQuery: sendGraphqlRequest,
-	// Viewer: who is signed in. Signing in and out changes it, so the screens that show it ask again.
+	/*
+	 * The names RTK Query knows cached answers by, so that a change can mark them out of date. Viewer is the API's
+	 * name for whoever is making the request: the Grower once signed in, or someone not signed in. Signing in or
+	 * out marks it out of date, so the app asks the API again who is signed in.
+	 */
 	tagTypes: ['Viewer'],
 	endpoints: () => ({}),
 });

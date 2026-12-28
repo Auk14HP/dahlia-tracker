@@ -32,7 +32,10 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-// Stops the API if beforeAll started it. When Postgres isn't running it didn't, and that failure is the one to report.
+/*
+ * Stops the API. If beforeAll couldn't start it, such as when Postgres isn't running, there is nothing to stop, and
+ * the test run reports beforeAll's error.
+ */
 afterAll(async () => {
 	await api?.stop();
 });
@@ -102,8 +105,8 @@ const readSignInCode = (signInEmail: Email | undefined) => {
 // Asks for sign-in as the Grower and returns the 6-digit code from the email it sends.
 const requestSignInCode = async () => {
 	await api.query(requestSignInMutation, { email: api.growerEmail });
-	const outbox = await api.readOutbox();
-	return readSignInCode(outbox.at(-1));
+	const outboxEmails = await api.readOutbox();
+	return readSignInCode(outboxEmails.at(-1));
 };
 
 // Sends the code as the phone app does and returns the answer.
@@ -128,8 +131,8 @@ const queryViewerOnPhone = (sessionToken: string) => queryOnPhone(viewerQuery, s
 
 // Returns the code that the sign-in link in the Grower's latest email carries.
 const readSignInLinkCode = async () => {
-	const outbox = await api.readOutbox();
-	const signInEmail = outbox.at(-1);
+	const outboxEmails = await api.readOutbox();
+	const signInEmail = outboxEmails.at(-1);
 	const [linkUrl] = signInEmail?.text.match(/https?:\/\/\S+/) ?? [];
 	const code = linkUrl && new URL(linkUrl).searchParams.get('code');
 	if (!code) {
@@ -181,9 +184,9 @@ describe('requesting sign-in', () => {
 		const result = await api.query(requestSignInMutation, { email: api.growerEmail });
 
 		expect(result).toEqual(emailSentAnswer);
-		const outbox = await api.readOutbox();
-		expect(outbox).toHaveLength(1);
-		const [signInEmail] = outbox;
+		const outboxEmails = await api.readOutbox();
+		expect(outboxEmails).toHaveLength(1);
+		const [signInEmail] = outboxEmails;
 		expect(signInEmail.to).toBe(api.growerEmail);
 		expect(signInEmail.text).toMatch(/\b\d{6}\b/);
 		expect(signInEmail.text).toContain(`${testApiUrl}/sign-in/link?code=`);
@@ -290,9 +293,9 @@ describe('requesting sign-in for the Grower’s email', () => {
 			api.query(requestSignInMutation, { email: api.growerEmail }),
 		);
 		await Promise.all(requests);
-		const outbox = await api.readOutbox();
-		const firstCode = readSignInCode(outbox.at(0));
-		const lastCode = readSignInCode(outbox.at(-1));
+		const outboxEmails = await api.readOutbox();
+		const firstCode = readSignInCode(outboxEmails.at(0));
+		const lastCode = readSignInCode(outboxEmails.at(-1));
 
 		const firstCodeResult = await sendSignInCode(firstCode);
 		const lastCodeResult = await sendSignInCode(lastCode);
@@ -305,7 +308,7 @@ describe('requesting sign-in for the Grower’s email', () => {
 });
 
 describe('requesting sign-in too often', () => {
-	const fifteenMinutes = 15 * 60 * 1000;
+	const fifteenMinutesInMilliseconds = 15 * 60 * 1000;
 
 	// The answer to a sign-in request past the limits.
 	const requestRefusedAnswer = {
@@ -354,7 +357,7 @@ describe('requesting sign-in too often', () => {
 			for (let requestNumber = 1; requestNumber <= requestsPerWindow; requestNumber += 1) {
 				await requestSignInFrom(api.growerEmail, ipAddress);
 			}
-			vi.setSystemTime(Date.now() + fifteenMinutes);
+			vi.setSystemTime(Date.now() + fifteenMinutesInMilliseconds);
 		}
 
 		const result = await requestSignInFrom(api.growerEmail, ipAddress);
@@ -375,7 +378,7 @@ describe('requesting sign-in too often', () => {
 		for (let requestNumber = 1; requestNumber <= allowedRequestCount + 1; requestNumber += 1) {
 			await requestSignInFrom(api.growerEmail, '203.0.113.50');
 		}
-		vi.setSystemTime(Date.now() + fifteenMinutes);
+		vi.setSystemTime(Date.now() + fifteenMinutesInMilliseconds);
 
 		const result = await requestSignInFrom(api.growerEmail, '203.0.113.50');
 
@@ -389,7 +392,7 @@ describe('requesting sign-in too often', () => {
 			const ipAddress = ipAddresses[requestNumber % ipAddresses.length];
 			await requestSignInFrom(api.growerEmail, ipAddress);
 		}
-		vi.setSystemTime(Date.now() + fifteenMinutes);
+		vi.setSystemTime(Date.now() + fifteenMinutesInMilliseconds);
 
 		const result = await requestSignInFrom(api.growerEmail, '203.0.113.72');
 
@@ -491,8 +494,8 @@ describe('a session', () => {
 	test('left unused for 90 days is refused', async () => {
 		const sessionToken = await signInOnPhone();
 		moveToDay(90);
-		const oneMinute = 60 * 1000;
-		vi.setSystemTime(Date.now() + oneMinute);
+		const oneMinuteInMilliseconds = 60 * 1000;
+		vi.setSystemTime(Date.now() + oneMinuteInMilliseconds);
 
 		const result = await queryViewerOnPhone(sessionToken);
 

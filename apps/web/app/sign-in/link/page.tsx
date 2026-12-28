@@ -6,9 +6,9 @@ type SignInLinkPageProps = {
 };
 
 /*
- * The page a sign-in link opens (@dahlia/api's signInLinkPagePath). Opening it signs nobody in: the Grower presses
- * Sign in, which posts the link's code to the API. An email scanner that opens the link to check it doesn't press
- * buttons, so it can't use up the code first.
+ * The page a sign-in link opens (signInLinkPagePath in packages/api/src/signIn/signIn.ts). Opening it signs nobody
+ * in: the Grower presses Sign in, which posts the link's code to the API. An email scanner that opens the link to
+ * check it doesn't press buttons, so it can't use up the code first.
  */
 const SignInLinkPage = async ({ searchParams }: SignInLinkPageProps) => {
 	const { code } = await searchParams;

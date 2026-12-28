@@ -3,12 +3,7 @@ import { createSchema, createYoga, type Plugin } from 'graphql-yoga';
 import type { Context } from './context.ts';
 import { requireGrowerExcept } from './requireGrower.ts';
 import { resolvers } from './resolvers.ts';
-import {
-	createSignIn,
-	signInFromLinkPath,
-	signInLinkPagePath,
-	type SignInSettings,
-} from './signIn/signIn.ts';
+import { createSignIn, signInFromLinkPath, type SignInSettings } from './signIn/signIn.ts';
 import { typeDefs } from './typeDefs.ts';
 
 export {
@@ -29,11 +24,8 @@ export type RequestHandler = (input: Request | string, init?: RequestInit) => Pr
 // The path both apps send GraphQL requests to.
 export const graphqlPath = '/api/graphql';
 
-/*
- * The paths of the page a sign-in link opens, which the web app serves, and of the route its Sign in button posts
- * the code to, which the web app routes to the handler.
- */
-export { signInFromLinkPath, signInLinkPagePath };
+// The path the sign-in link's page posts its code to, which the web app routes to the handler.
+export { signInFromLinkPath };
 
 export type ApiSettings = SignInSettings & {
 	/*

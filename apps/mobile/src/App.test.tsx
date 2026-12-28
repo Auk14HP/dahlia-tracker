@@ -21,23 +21,26 @@ afterEach(() => {
 	store = undefined;
 });
 
-// Stops the API if beforeAll started it. When Postgres isn't running it didn't, and that failure is the one to report.
+/*
+ * Stops the API. If beforeAll couldn't start it, such as when Postgres isn't running, there is nothing to stop, and
+ * the test run reports beforeAll's error.
+ */
 afterAll(async () => {
 	await api?.stop();
 });
 
 /*
- * Returns a stand-in for the iPhone keychain, where the app keeps its session token. It lives as long as the test,
- * so the app can be restarted with the same one.
+ * Returns storage for the session token that stands in for the iPhone keychain. It lives as long as the test, so
+ * the app can be restarted with the same one.
  */
-const createKeychain = (): SessionTokenStorage => {
+const createSessionTokenStorage = (): SessionTokenStorage => {
 	let sessionToken: string | null = null;
 	return {
-		read: async () => sessionToken,
-		save: async (token) => {
+		readAsync: async () => sessionToken,
+		saveAsync: async (token) => {
 			sessionToken = token;
 		},
-		clear: async () => {
+		clearAsync: async () => {
 			sessionToken = null;
 		},
 	};
@@ -45,17 +48,17 @@ const createKeychain = (): SessionTokenStorage => {
 
 /*
  * Starts the whole app with the real store, its requests answered by the in-process API, keeping its session
- * token in the given keychain.
+ * token in the given storage.
  */
-const showApp = async (keychain = createKeychain()) => {
-	store = createStore({ apiUrl: testApiUrl, fetch: api.fetch, sessionTokenStorage: keychain });
+const showApp = async (sessionTokenStorage = createSessionTokenStorage()) => {
+	store = createStore({ apiUrl: testApiUrl, fetch: api.fetch, sessionTokenStorage });
 	return render(<App store={store} />);
 };
 
 // Returns the 6-digit code from the newest email in the outbox.
 const readSignInCode = async () => {
-	const outbox = await api.readOutbox();
-	const signInEmail = outbox.at(-1);
+	const outboxEmails = await api.readOutbox();
+	const signInEmail = outboxEmails.at(-1);
 	const [code] = signInEmail?.text.match(/\b\d{6}\b/) ?? [];
 	if (!code) {
 		throw new Error('The Grower got no sign-in code.');
@@ -97,14 +100,14 @@ describe('signing in', () => {
 
 	test('keeps the Grower signed in after the app restarts', async () => {
 		const user = userEvent.setup();
-		const keychain = createKeychain();
-		const firstRun = await showApp(keychain);
+		const sessionTokenStorage = createSessionTokenStorage();
+		const firstRun = await showApp(sessionTokenStorage);
 		await signIn(user);
 		await screen.findByText('Signed in as the Grower');
 		await firstRun.unmount();
 		store?.dispatch(baseApi.util.resetApiState());
 
-		await showApp(keychain);
+		await showApp(sessionTokenStorage);
 
 		expect(await screen.findByText('Signed in as the Grower')).toBeOnTheScreen();
 	});

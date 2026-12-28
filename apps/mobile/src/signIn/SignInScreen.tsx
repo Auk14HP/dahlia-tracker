@@ -13,8 +13,8 @@ import { useRequestSignInMutation, useSignInWithCodeMutation } from '../api/gene
 /*
  * The Grower's sign-in: they type their email and get an email with a 6-digit code, then type the code. Each step's
  * answer shows under its field. The iPhone's number pad has no return key and covers the lower half of the screen, so
- * the screen moves up above the keyboard, the first tap on a button presses it instead of only closing the keyboard,
- * and a downward swipe closes the keyboard.
+ * the screen moves up above the keyboard. With the keyboard open, one tap on "Email me a code" or "Sign in" presses
+ * it, where React Native would otherwise spend that tap on closing the keyboard. A downward swipe closes the keyboard.
  */
 export const SignInScreen = () => {
 	const [email, setEmail] = useState('');

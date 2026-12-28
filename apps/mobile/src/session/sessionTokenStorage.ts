@@ -3,9 +3,9 @@ import * as SecureStore from 'expo-secure-store';
 // Where the app keeps the Grower's session token between runs.
 export type SessionTokenStorage = {
 	// Returns the saved token, or null when the Grower hasn't signed in on this phone.
-	read: () => Promise<string | null>;
-	save: (sessionToken: string) => Promise<void>;
-	clear: () => Promise<void>;
+	readAsync: () => Promise<string | null>;
+	saveAsync: (sessionToken: string) => Promise<void>;
+	clearAsync: () => Promise<void>;
 };
 
 // The keychain entry's name.
@@ -18,15 +18,15 @@ const sessionTokenKey = 'sessionToken';
 export const createKeychainSessionTokenStorage = (): SessionTokenStorage => {
 	let cachedToken: string | null | undefined;
 	return {
-		read: async () => {
+		readAsync: async () => {
 			cachedToken ??= await SecureStore.getItemAsync(sessionTokenKey);
 			return cachedToken;
 		},
-		save: async (sessionToken) => {
+		saveAsync: async (sessionToken) => {
 			await SecureStore.setItemAsync(sessionTokenKey, sessionToken);
 			cachedToken = sessionToken;
 		},
-		clear: async () => {
+		clearAsync: async () => {
 			await SecureStore.deleteItemAsync(sessionTokenKey);
 			cachedToken = null;
 		},
