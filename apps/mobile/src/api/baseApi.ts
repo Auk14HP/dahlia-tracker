@@ -43,7 +43,7 @@ const composeHeaders = (sessionToken: string | null): Record<string, string> =>
 		: { 'content-type': 'application/json' };
 
 // Sends one operation to the API and returns its data, or the first error when the network or the API failed.
-const sendGraphqlRequest: BaseQueryFn<GraphqlRequest, unknown, ApiError> = async (
+const sendGraphqlRequestAsync: BaseQueryFn<GraphqlRequest, unknown, ApiError> = async (
 	{ document, variables },
 	{ extra, signal },
 ) => {
@@ -69,7 +69,7 @@ const sendGraphqlRequest: BaseQueryFn<GraphqlRequest, unknown, ApiError> = async
 
 export const baseApi = createApi({
 	reducerPath: 'api',
-	baseQuery: sendGraphqlRequest,
+	baseQuery: sendGraphqlRequestAsync,
 	/*
 	 * The names RTK Query knows cached answers by, so that a change can mark them out of date. Viewer is the API's
 	 * name for whoever is making the request: the Grower once signed in, or someone not signed in. Signing in or

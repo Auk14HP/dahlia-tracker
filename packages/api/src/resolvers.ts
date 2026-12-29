@@ -15,7 +15,7 @@ export const resolvers: Resolvers = {
 	},
 	Mutation: {
 		requestSignIn: async (_parent, { email }, { signIn, ipAddress }) => {
-			const verdict = await signIn.requestSignIn({ email, ipAddress });
+			const verdict = await signIn.requestSignInAsync({ email, ipAddress });
 			return verdict === 'allowed'
 				? {
 						__typename: 'SignInEmailSent',
@@ -25,7 +25,7 @@ export const resolvers: Resolvers = {
 				: { __typename: 'SignInRequestRefused', message: refusalMessages[verdict] };
 		},
 		signInWithCode: async (_parent, { email, code }, { signIn }) => {
-			const sessionToken = await signIn.signInWithCode({ email, code });
+			const sessionToken = await signIn.signInWithCodeAsync({ email, code });
 			return sessionToken
 				? {
 						__typename: 'SignedIn',
@@ -38,7 +38,7 @@ export const resolvers: Resolvers = {
 					};
 		},
 		signOut: async (_parent, _args, { signIn, requestHeaders, setCookies }) => {
-			const clearedCookies = await signIn.signOut(requestHeaders);
+			const clearedCookies = await signIn.signOutAsync(requestHeaders);
 			setCookies.push(...clearedCookies);
 			return signedOutViewer;
 		},

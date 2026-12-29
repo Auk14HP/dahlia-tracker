@@ -23,7 +23,7 @@ type RequestSignInBody = {
 };
 
 // Asks the API to email a sign-in link and returns the sentence to show beside the field.
-const requestSignInEmail = async (email: string) => {
+const requestSignInEmailAsync = async (email: string) => {
 	const requestBody = JSON.stringify({ query: requestSignInMutation, variables: { email } });
 	const response = await fetch(graphqlPath, {
 		method: 'POST',
@@ -39,14 +39,14 @@ export const SignInForm = () => {
 	const [email, setEmail] = useState('');
 	const [message, setMessage] = useState<string>();
 
-	const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
+	const handleSubmitAsync = async (event: SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
-		const answer = await requestSignInEmail(email);
+		const answer = await requestSignInEmailAsync(email);
 		setMessage(answer);
 	};
 
 	return (
-		<form onSubmit={handleSubmit}>
+		<form onSubmit={handleSubmitAsync}>
 			<label>
 				Email
 				<input

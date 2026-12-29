@@ -6,6 +6,30 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+/*
+ * Requires a function written with the async keyword to end its name in Async, whether it is a variable or a
+ * declaration. A capital first letter marks a React component, or a method Next.js looks for in a route file (POST).
+ */
+const asyncFunctionNaming = {
+	selector: ['variable', 'function'],
+	modifiers: ['async'],
+	format: null,
+	suffix: ['Async'],
+	filter: { regex: '^[A-Z]', match: false },
+};
+
+/*
+ * Requires an object's or a class's method written with the async keyword to end its name in Async, except the
+ * options whose names a library reads.
+ */
+const asyncMethodNaming = {
+	selector: ['objectLiteralMethod', 'classMethod'],
+	modifiers: ['async'],
+	format: null,
+	suffix: ['Async'],
+	filter: { regex: '^(before|context|fetch|onQueryStarted|sendVerificationOTP)$', match: false },
+};
+
 // Adapted from CribbageTournament's: the same house rules, without the rules about its Tournament core.
 export default defineConfig([
 	globalIgnores([
@@ -54,6 +78,16 @@ export default defineConfig([
 			'@stylistic/multiline-comment-style': ['error', 'starred-block'],
 			'@typescript-eslint/no-deprecated': 'error',
 			'@typescript-eslint/no-floating-promises': 'error',
+			/*
+			 * Requires async functions and methods to end their names in Async. This rule sees only a function written
+			 * with the async keyword and given its name directly. Any other function that returns a promise is left to
+			 * review (CODING_STANDARDS.md, Naming).
+			 */
+			'@typescript-eslint/naming-convention': [
+				'error',
+				asyncFunctionNaming,
+				asyncMethodNaming,
+			],
 			'no-restricted-syntax': [
 				'error',
 				/*
@@ -97,6 +131,16 @@ export default defineConfig([
 						'Make each item its own component: a JSX map callback returns that component directly.',
 				},
 			],
+		},
+	},
+	{
+		/*
+		 * GraphQL reads the resolvers' names, which are the schema's fields, so methods in this file may have any name.
+		 * Async functions held in variables, and async function declarations, are still checked.
+		 */
+		files: ['packages/api/src/resolvers.ts'],
+		rules: {
+			'@typescript-eslint/naming-convention': ['error', asyncFunctionNaming],
 		},
 	},
 ]);

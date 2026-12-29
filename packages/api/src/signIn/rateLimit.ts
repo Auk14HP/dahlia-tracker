@@ -33,7 +33,7 @@ const findPeriodStart = (moment: number, periodMilliseconds: number) =>
 	new Date(moment - (moment % periodMilliseconds));
 
 // Adds one to the count under the key in the window that starts then, and returns the new count.
-const countRequest = async (
+const countRequestAsync = async (
 	db: Database,
 	{ key, windowStart }: { key: string; windowStart: Date },
 ) => {
@@ -53,7 +53,7 @@ const countRequest = async (
  * a quick burst of requests can't use up the Grower's day. Someone who spreads 20 out over an hour still can, which
  * is the price of capping the guesses (ADR-0005); the Grower's signed-in devices keep working meanwhile.
  */
-export const countSignInRequest = async (
+export const countSignInRequestAsync = async (
 	db: Database,
 	{ email, ipAddress }: { email: string; ipAddress: string },
 ): Promise<SignInRequestVerdict> => {
@@ -63,14 +63,14 @@ export const countSignInRequest = async (
 	const oldestKept = new Date(now - keepCountsMilliseconds);
 	await db.signInRequestCount.deleteMany({ where: { windowStart: { lt: oldestKept } } });
 
-	const emailCount = await countRequest(db, { key: `email:${email}`, windowStart });
-	const ipAddressCount = await countRequest(db, { key: `ip:${ipAddress}`, windowStart });
+	const emailCount = await countRequestAsync(db, { key: `email:${email}`, windowStart });
+	const ipAddressCount = await countRequestAsync(db, { key: `ip:${ipAddress}`, windowStart });
 	const isWithinWindowLimits =
 		emailCount <= maxRequestsPerEmail && ipAddressCount <= maxRequestsPerIpAddress;
 	if (!isWithinWindowLimits) {
 		return 'tooManyRecently';
 	}
-	const emailDayCount = await countRequest(db, {
+	const emailDayCount = await countRequestAsync(db, {
 		key: `email-day:${email}`,
 		windowStart: dayStart,
 	});

@@ -1,12 +1,12 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { signInFromLinkPath } from './index.ts';
 import type { Email, EmailSender } from './signIn/email.ts';
-import { startTestApi, testApiUrl, type TestApi } from './testing.ts';
+import { startTestApiAsync, testApiUrl, type TestApi } from './testing.ts';
 
 let api: TestApi;
 
 beforeAll(async () => {
-	api = await startTestApi();
+	api = await startTestApiAsync();
 });
 
 /*
@@ -18,14 +18,14 @@ let testStartTime = new Date('2027-03-01T08:00:00Z').getTime();
 const dayMilliseconds = 24 * 60 * 60 * 1000;
 
 // Moves the clock to a day after the last start, and empties the outbox once the sending before it has finished.
-const startNextDay = async () => {
+const startNextDayAsync = async () => {
 	testStartTime += dayMilliseconds;
 	vi.setSystemTime(testStartTime);
-	await api.clearOutbox();
+	await api.clearOutboxAsync();
 };
 beforeEach(async () => {
 	vi.useFakeTimers({ toFake: ['Date'] });
-	await startNextDay();
+	await startNextDayAsync();
 });
 
 afterEach(() => {
@@ -37,7 +37,7 @@ afterEach(() => {
  * the test run reports beforeAll's error.
  */
 afterAll(async () => {
-	await api?.stop();
+	await api?.stopAsync();
 });
 
 const requestSignInMutation = /* GraphQL */ `
@@ -103,35 +103,36 @@ const readSignInCode = (signInEmail: Email | undefined) => {
 };
 
 // Asks for sign-in as the Grower and returns the 6-digit code from the email it sends.
-const requestSignInCode = async () => {
-	await api.query(requestSignInMutation, { email: api.growerEmail });
-	const outboxEmails = await api.readOutbox();
+const requestSignInCodeAsync = async () => {
+	await api.queryAsync(requestSignInMutation, { email: api.growerEmail });
+	const outboxEmails = await api.readOutboxAsync();
 	return readSignInCode(outboxEmails.at(-1));
 };
 
 // Sends the code as the phone app does and returns the answer.
-const sendSignInCode = (code: string) =>
-	api.query(signInWithCodeMutation, { email: api.growerEmail, code });
+const sendSignInCodeAsync = (code: string) =>
+	api.queryAsync(signInWithCodeMutation, { email: api.growerEmail, code });
 
 // Signs in as the Grower with a code, as the phone app does, and returns the session's token.
-const signInOnPhone = async () => {
-	const code = await requestSignInCode();
-	const result = (await sendSignInCode(code)) as {
+const signInOnPhoneAsync = async () => {
+	const code = await requestSignInCodeAsync();
+	const result = (await sendSignInCodeAsync(code)) as {
 		data: { signInWithCode: { sessionToken: string } };
 	};
 	return result.data.signInWithCode.sessionToken;
 };
 
 // Sends the operation with the session token in an Authorization header, as the phone app does.
-const queryOnPhone = (operation: string, sessionToken: string) =>
-	api.query(operation, undefined, { headers: { authorization: `Bearer ${sessionToken}` } });
+const queryOnPhoneAsync = (operation: string, sessionToken: string) =>
+	api.queryAsync(operation, undefined, { headers: { authorization: `Bearer ${sessionToken}` } });
 
 // Asks who the viewer is, as the phone app does.
-const queryViewerOnPhone = (sessionToken: string) => queryOnPhone(viewerQuery, sessionToken);
+const queryViewerOnPhoneAsync = (sessionToken: string) =>
+	queryOnPhoneAsync(viewerQuery, sessionToken);
 
 // Returns the code that the sign-in link in the Grower's latest email carries.
-const readSignInLinkCode = async () => {
-	const outboxEmails = await api.readOutbox();
+const readSignInLinkCodeAsync = async () => {
+	const outboxEmails = await api.readOutboxAsync();
 	const signInEmail = outboxEmails.at(-1);
 	const [linkUrl] = signInEmail?.text.match(/https?:\/\/\S+/) ?? [];
 	const code = linkUrl && new URL(linkUrl).searchParams.get('code');
@@ -148,8 +149,8 @@ const signInRouteUrl = new URL(signInFromLinkPath, testApiUrl);
  * Presses the Sign in button on the page the Grower's latest sign-in link opens, as a browser does: the button
  * posts the link's code to the API's sign-in route. Returns the route's response.
  */
-const pressSignInOnLinkPage = async () => {
-	const code = await readSignInLinkCode();
+const pressSignInOnLinkPageAsync = async () => {
+	const code = await readSignInLinkCodeAsync();
 	return api.fetch(signInRouteUrl, {
 		method: 'POST',
 		headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -165,8 +166,8 @@ const readSessionCookie = (response: Response) => {
 };
 
 // Asks who the viewer is, sending the session cookie as a browser does.
-const queryViewerInBrowser = (sessionCookie: string) =>
-	api.query(viewerQuery, undefined, { headers: { cookie: sessionCookie } });
+const queryViewerInBrowserAsync = (sessionCookie: string) =>
+	api.queryAsync(viewerQuery, undefined, { headers: { cookie: sessionCookie } });
 
 // The answer to a sign-in request that went through, the same whichever email it named.
 const emailSentAnswer = {
@@ -181,10 +182,10 @@ const emailSentAnswer = {
 
 describe('requesting sign-in', () => {
 	test('for the Grower’s email sends them one email with a sign-in link and a 6-digit code', async () => {
-		const result = await api.query(requestSignInMutation, { email: api.growerEmail });
+		const result = await api.queryAsync(requestSignInMutation, { email: api.growerEmail });
 
 		expect(result).toEqual(emailSentAnswer);
-		const outboxEmails = await api.readOutbox();
+		const outboxEmails = await api.readOutboxAsync();
 		expect(outboxEmails).toHaveLength(1);
 		const [signInEmail] = outboxEmails;
 		expect(signInEmail.to).toBe(api.growerEmail);
@@ -193,12 +194,12 @@ describe('requesting sign-in', () => {
 	});
 
 	test('for any other email sends nothing and answers the same', async () => {
-		const result = await api.query(requestSignInMutation, {
+		const result = await api.queryAsync(requestSignInMutation, {
 			email: 'someone.else@example.com',
 		});
 
 		expect(result).toEqual(emailSentAnswer);
-		expect(await api.readOutbox()).toEqual([]);
+		expect(await api.readOutboxAsync()).toEqual([]);
 	});
 });
 
@@ -213,7 +214,7 @@ const createSenderThatHangsOnFirstEmail = () => {
 	});
 	let hasHung = false;
 	const sentEmails: Email[] = [];
-	const send: EmailSender = async (email) => {
+	const sendAsync: EmailSender = async (email) => {
 		if (!hasHung) {
 			hasHung = true;
 			markSendingStarted();
@@ -221,15 +222,15 @@ const createSenderThatHangsOnFirstEmail = () => {
 		}
 		sentEmails.push(email);
 	};
-	return { send, sendingStarted, sentEmails };
+	return { sendAsync, sendingStarted, sentEmails };
 };
 
 describe('requesting sign-in for the Grower’s email', () => {
 	test('is answered without waiting for the email to finish sending', async () => {
-		const { send, sendingStarted } = createSenderThatHangsOnFirstEmail();
-		const stalledApi = await startTestApi({ sendEmail: send });
+		const { sendAsync, sendingStarted } = createSenderThatHangsOnFirstEmail();
+		const stalledApi = await startTestApiAsync({ sendEmailAsync: sendAsync });
 		try {
-			const result = await stalledApi.query(requestSignInMutation, {
+			const result = await stalledApi.queryAsync(requestSignInMutation, {
 				email: stalledApi.growerEmail,
 			});
 
@@ -237,25 +238,25 @@ describe('requesting sign-in for the Grower’s email', () => {
 		} finally {
 			// The code is stored before sending starts, so the database can go once sending has started.
 			await sendingStarted;
-			await stalledApi.stop();
+			await stalledApi.stopAsync();
 		}
 	});
 
 	test('still emails the next code 10 seconds after an email that never finishes sending', async () => {
-		const { send, sendingStarted, sentEmails } = createSenderThatHangsOnFirstEmail();
-		const hangingApi = await startTestApi({ sendEmail: send });
+		const { sendAsync, sendingStarted, sentEmails } = createSenderThatHangsOnFirstEmail();
+		const hangingApi = await startTestApiAsync({ sendEmailAsync: sendAsync });
 		vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: testStartTime });
 		// The hung email's failure is logged, by Better Auth, which the test expects instead of failing on.
 		const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
-			await hangingApi.query(requestSignInMutation, { email: hangingApi.growerEmail });
+			await hangingApi.queryAsync(requestSignInMutation, { email: hangingApi.growerEmail });
 			await sendingStarted;
-			await hangingApi.query(requestSignInMutation, { email: hangingApi.growerEmail });
+			await hangingApi.queryAsync(requestSignInMutation, { email: hangingApi.growerEmail });
 
 			const sendTimeLimitMilliseconds = 10_000;
 			await vi.advanceTimersByTimeAsync(sendTimeLimitMilliseconds);
 			// Reading the outbox waits for the sending that requests started, whatever the outbox holds.
-			await hangingApi.readOutbox();
+			await hangingApi.readOutboxAsync();
 
 			expect(sentEmails).toHaveLength(1);
 			expect(consoleError).toHaveBeenCalledWith(
@@ -264,7 +265,7 @@ describe('requesting sign-in for the Grower’s email', () => {
 			);
 		} finally {
 			consoleError.mockRestore();
-			await hangingApi.stop();
+			await hangingApi.stopAsync();
 		}
 	});
 
@@ -276,29 +277,29 @@ describe('requesting sign-in for the Grower’s email', () => {
 		const burstCount = 20;
 		const requestsPerBurst = 5;
 		for (let burst = 1; burst <= burstCount; burst += 1) {
-			await startNextDay();
+			await startNextDayAsync();
 			const requests = Array.from({ length: requestsPerBurst }, () =>
-				api.query(requestSignInMutation, { email: api.growerEmail }),
+				api.queryAsync(requestSignInMutation, { email: api.growerEmail }),
 			);
 
 			await Promise.all(requests);
 
-			expect(await api.readOutbox(), `burst ${burst}`).toHaveLength(requestsPerBurst);
+			expect(await api.readOutboxAsync(), `burst ${burst}`).toHaveLength(requestsPerBurst);
 		}
 	});
 
 	test('several times at once leaves only the code in the last email working', async () => {
 		const requestCount = 5;
 		const requests = Array.from({ length: requestCount }, () =>
-			api.query(requestSignInMutation, { email: api.growerEmail }),
+			api.queryAsync(requestSignInMutation, { email: api.growerEmail }),
 		);
 		await Promise.all(requests);
-		const outboxEmails = await api.readOutbox();
+		const outboxEmails = await api.readOutboxAsync();
 		const firstCode = readSignInCode(outboxEmails.at(0));
 		const lastCode = readSignInCode(outboxEmails.at(-1));
 
-		const firstCodeResult = await sendSignInCode(firstCode);
-		const lastCodeResult = await sendSignInCode(lastCode);
+		const firstCodeResult = await sendSignInCodeAsync(firstCode);
+		const lastCodeResult = await sendSignInCodeAsync(lastCode);
 
 		expect(firstCodeResult).toEqual(codeRefusedAnswer);
 		expect(lastCodeResult).toMatchObject({
@@ -321,32 +322,36 @@ describe('requesting sign-in too often', () => {
 	};
 
 	// Asks for sign-in for the email, from the IP address, and returns the answer.
-	const requestSignInFrom = (email: string, ipAddress: string) =>
-		api.query(requestSignInMutation, { email }, { headers: { 'x-forwarded-for': ipAddress } });
+	const requestSignInFromAsync = (email: string, ipAddress: string) =>
+		api.queryAsync(
+			requestSignInMutation,
+			{ email },
+			{ headers: { 'x-forwarded-for': ipAddress } },
+		);
 
 	test('for one email is refused after 5 requests, without sending', async () => {
 		const allowedRequestCount = 5;
 		for (let requestNumber = 1; requestNumber <= allowedRequestCount; requestNumber += 1) {
-			await requestSignInFrom(api.growerEmail, `203.0.113.${requestNumber}`);
+			await requestSignInFromAsync(api.growerEmail, `203.0.113.${requestNumber}`);
 		}
 
-		const result = await requestSignInFrom(api.growerEmail, '203.0.113.99');
+		const result = await requestSignInFromAsync(api.growerEmail, '203.0.113.99');
 
 		expect(result).toEqual(requestRefusedAnswer);
-		expect(await api.readOutbox()).toHaveLength(allowedRequestCount);
+		expect(await api.readOutboxAsync()).toHaveLength(allowedRequestCount);
 	});
 
 	test('from one IP address is refused after 20 requests, without sending', async () => {
 		const sharedIpAddress = '198.51.100.7';
 		const allowedRequestCount = 20;
 		for (let requestNumber = 1; requestNumber <= allowedRequestCount; requestNumber += 1) {
-			await requestSignInFrom(`friend${requestNumber}@example.com`, sharedIpAddress);
+			await requestSignInFromAsync(`friend${requestNumber}@example.com`, sharedIpAddress);
 		}
 
-		const result = await requestSignInFrom(api.growerEmail, sharedIpAddress);
+		const result = await requestSignInFromAsync(api.growerEmail, sharedIpAddress);
 
 		expect(result).toEqual(requestRefusedAnswer);
-		expect(await api.readOutbox()).toEqual([]);
+		expect(await api.readOutboxAsync()).toEqual([]);
 	});
 
 	test('for one email is refused after 20 requests in a day, even spread out, without sending', async () => {
@@ -355,12 +360,12 @@ describe('requesting sign-in too often', () => {
 		const ipAddress = '203.0.113.60';
 		for (let windowNumber = 1; windowNumber <= windowCount; windowNumber += 1) {
 			for (let requestNumber = 1; requestNumber <= requestsPerWindow; requestNumber += 1) {
-				await requestSignInFrom(api.growerEmail, ipAddress);
+				await requestSignInFromAsync(api.growerEmail, ipAddress);
 			}
 			vi.setSystemTime(Date.now() + fifteenMinutesInMilliseconds);
 		}
 
-		const result = await requestSignInFrom(api.growerEmail, ipAddress);
+		const result = await requestSignInFromAsync(api.growerEmail, ipAddress);
 
 		expect(result).toEqual({
 			data: {
@@ -370,17 +375,17 @@ describe('requesting sign-in too often', () => {
 				},
 			},
 		});
-		expect(await api.readOutbox()).toHaveLength(windowCount * requestsPerWindow);
+		expect(await api.readOutboxAsync()).toHaveLength(windowCount * requestsPerWindow);
 	});
 
 	test('is allowed again 15 minutes later', async () => {
 		const allowedRequestCount = 5;
 		for (let requestNumber = 1; requestNumber <= allowedRequestCount + 1; requestNumber += 1) {
-			await requestSignInFrom(api.growerEmail, '203.0.113.50');
+			await requestSignInFromAsync(api.growerEmail, '203.0.113.50');
 		}
 		vi.setSystemTime(Date.now() + fifteenMinutesInMilliseconds);
 
-		const result = await requestSignInFrom(api.growerEmail, '203.0.113.50');
+		const result = await requestSignInFromAsync(api.growerEmail, '203.0.113.50');
 
 		expect(result).toEqual(emailSentAnswer);
 	});
@@ -390,11 +395,11 @@ describe('requesting sign-in too often', () => {
 		const ipAddresses = ['203.0.113.70', '203.0.113.71'];
 		for (let requestNumber = 1; requestNumber <= burstRequestCount; requestNumber += 1) {
 			const ipAddress = ipAddresses[requestNumber % ipAddresses.length];
-			await requestSignInFrom(api.growerEmail, ipAddress);
+			await requestSignInFromAsync(api.growerEmail, ipAddress);
 		}
 		vi.setSystemTime(Date.now() + fifteenMinutesInMilliseconds);
 
-		const result = await requestSignInFrom(api.growerEmail, '203.0.113.72');
+		const result = await requestSignInFromAsync(api.growerEmail, '203.0.113.72');
 
 		expect(result).toEqual(emailSentAnswer);
 	});
@@ -402,37 +407,37 @@ describe('requesting sign-in too often', () => {
 
 describe('signing in with a code', () => {
 	test('gives the phone a session in which the viewer is the Grower', async () => {
-		const sessionToken = await signInOnPhone();
+		const sessionToken = await signInOnPhoneAsync();
 
-		const result = await queryViewerOnPhone(sessionToken);
+		const result = await queryViewerOnPhoneAsync(sessionToken);
 
 		expect(result).toEqual(growerViewerAnswer);
 	});
 
 	test('refuses a wrong code', async () => {
-		const code = await requestSignInCode();
+		const code = await requestSignInCodeAsync();
 		const wrongCode = code === '000000' ? '111111' : '000000';
 
-		const result = await sendSignInCode(wrongCode);
+		const result = await sendSignInCodeAsync(wrongCode);
 
 		expect(result).toEqual(codeRefusedAnswer);
 	});
 
 	test('refuses a code already used', async () => {
-		const code = await requestSignInCode();
-		await sendSignInCode(code);
+		const code = await requestSignInCodeAsync();
+		await sendSignInCodeAsync(code);
 
-		const result = await sendSignInCode(code);
+		const result = await sendSignInCodeAsync(code);
 
 		expect(result).toEqual(codeRefusedAnswer);
 	});
 
 	test('refuses a code once 10 minutes have passed', async () => {
-		const code = await requestSignInCode();
+		const code = await requestSignInCodeAsync();
 		const elevenMinutesInMilliseconds = 11 * 60 * 1000;
 		vi.setSystemTime(Date.now() + elevenMinutesInMilliseconds);
 
-		const result = await sendSignInCode(code);
+		const result = await sendSignInCodeAsync(code);
 
 		expect(result).toEqual(codeRefusedAnswer);
 	});
@@ -440,34 +445,34 @@ describe('signing in with a code', () => {
 
 describe('pressing Sign in on the sign-in link’s page', () => {
 	test('signs the browser in with a session cookie and opens the home page', async () => {
-		await requestSignInCode();
+		await requestSignInCodeAsync();
 
-		const response = await pressSignInOnLinkPage();
+		const response = await pressSignInOnLinkPageAsync();
 
 		expect(response.status).toBe(303);
 		expect(response.headers.get('location')).toBe(`${testApiUrl}/`);
 		const sessionCookie = readSessionCookie(response);
-		expect(await queryViewerInBrowser(sessionCookie)).toEqual(growerViewerAnswer);
+		expect(await queryViewerInBrowserAsync(sessionCookie)).toEqual(growerViewerAnswer);
 	});
 
 	test('a second time signs nobody in and opens the sign-in page, which says the link expired', async () => {
-		await requestSignInCode();
-		await pressSignInOnLinkPage();
+		await requestSignInCodeAsync();
+		await pressSignInOnLinkPageAsync();
 
-		const response = await pressSignInOnLinkPage();
+		const response = await pressSignInOnLinkPageAsync();
 
 		expect(response.headers.get('location')).toBe(`${testApiUrl}/sign-in?link=expired`);
 		expect(response.headers.getSetCookie()).toEqual([]);
 	});
 
 	test('still works after something opened the sign-in route without pressing, as an email scanner might', async () => {
-		await requestSignInCode();
-		const code = await readSignInLinkCode();
+		await requestSignInCodeAsync();
+		const code = await readSignInLinkCodeAsync();
 		const routeOpenedWithCode = new URL(signInRouteUrl);
 		routeOpenedWithCode.searchParams.set('code', code);
 		const scannerResponse = await api.fetch(routeOpenedWithCode);
 
-		const response = await pressSignInOnLinkPage();
+		const response = await pressSignInOnLinkPageAsync();
 
 		expect(scannerResponse.status).toBe(405);
 		expect(response.headers.get('location')).toBe(`${testApiUrl}/`);
@@ -481,23 +486,23 @@ describe('a session', () => {
 	};
 
 	test('used on day 89 is still valid on day 170', async () => {
-		const sessionToken = await signInOnPhone();
+		const sessionToken = await signInOnPhoneAsync();
 		moveToDay(89);
-		await queryViewerOnPhone(sessionToken);
+		await queryViewerOnPhoneAsync(sessionToken);
 		moveToDay(170);
 
-		const result = await queryViewerOnPhone(sessionToken);
+		const result = await queryViewerOnPhoneAsync(sessionToken);
 
 		expect(result).toEqual(growerViewerAnswer);
 	});
 
 	test('left unused for 90 days is refused', async () => {
-		const sessionToken = await signInOnPhone();
+		const sessionToken = await signInOnPhoneAsync();
 		moveToDay(90);
 		const oneMinuteInMilliseconds = 60 * 1000;
 		vi.setSystemTime(Date.now() + oneMinuteInMilliseconds);
 
-		const result = await queryViewerOnPhone(sessionToken);
+		const result = await queryViewerOnPhoneAsync(sessionToken);
 
 		expect(result).toEqual(signedOutViewerAnswer);
 	});
@@ -505,31 +510,31 @@ describe('a session', () => {
 
 describe('a session, once AUTH_SECRET is changed,', () => {
 	test('is refused on the phone', async () => {
-		const sessionToken = await signInOnPhone();
+		const sessionToken = await signInOnPhoneAsync();
 		api.changeAuthSecret();
 
-		const result = await queryViewerOnPhone(sessionToken);
+		const result = await queryViewerOnPhoneAsync(sessionToken);
 
 		expect(result).toEqual(signedOutViewerAnswer);
 	});
 
 	test('is refused in the browser', async () => {
-		await requestSignInCode();
-		const response = await pressSignInOnLinkPage();
+		await requestSignInCodeAsync();
+		const response = await pressSignInOnLinkPageAsync();
 		const sessionCookie = readSessionCookie(response);
 		api.changeAuthSecret();
 
-		const result = await queryViewerInBrowser(sessionCookie);
+		const result = await queryViewerInBrowserAsync(sessionCookie);
 
 		expect(result).toEqual(signedOutViewerAnswer);
 	});
 });
 
 test('a phone’s session token without its signature, as the database stores it, is refused', async () => {
-	const sessionToken = await signInOnPhone();
+	const sessionToken = await signInOnPhoneAsync();
 	const [unsignedToken] = sessionToken.split('.');
 
-	const result = await queryViewerOnPhone(unsignedToken);
+	const result = await queryViewerOnPhoneAsync(unsignedToken);
 
 	expect(result).toEqual(signedOutViewerAnswer);
 });
@@ -544,16 +549,16 @@ describe('signing out', () => {
 	`;
 
 	test('ends the phone’s session', async () => {
-		const sessionToken = await signInOnPhone();
-		await queryOnPhone(signOutMutation, sessionToken);
+		const sessionToken = await signInOnPhoneAsync();
+		await queryOnPhoneAsync(signOutMutation, sessionToken);
 
-		const result = await queryViewerOnPhone(sessionToken);
+		const result = await queryViewerOnPhoneAsync(sessionToken);
 
 		expect(result).toEqual(signedOutViewerAnswer);
 	});
 
 	test('without a session is refused, as every operation but signing in is', async () => {
-		const result = await api.query(signOutMutation);
+		const result = await api.queryAsync(signOutMutation);
 
 		expect(result).toEqual({
 			data: null,

@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { startTestApi, type TestApi } from './testing.ts';
+import { startTestApiAsync, type TestApi } from './testing.ts';
 
 let api: TestApi;
 
 beforeAll(async () => {
-	api = await startTestApi();
+	api = await startTestApiAsync();
 });
 
 /*
@@ -12,12 +12,12 @@ beforeAll(async () => {
  * the test run reports beforeAll's error.
  */
 afterAll(async () => {
-	await api?.stop();
+	await api?.stopAsync();
 });
 
 describe('the viewer', () => {
 	test('is not signed in when the request carries no sign-in', async () => {
-		const result = await api.query('query { viewer { isSignedIn } }');
+		const result = await api.queryAsync('query { viewer { isSignedIn } }');
 
 		expect(result).toEqual({ data: { viewer: { isSignedIn: false } } });
 	});

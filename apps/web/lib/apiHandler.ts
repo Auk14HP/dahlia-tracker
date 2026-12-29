@@ -55,22 +55,22 @@ const findEmailSender = (isProduction: boolean) => {
 };
 
 // The API's handler, made on the first request, not at import, because `next build` imports this file without a database.
-let apiHandler: RequestHandler | undefined;
+let handleRequestAsync: RequestHandler | undefined;
 
 // Returns the API's handler, making it on first use.
 export const findApiHandler = () => {
-	if (!apiHandler) {
+	if (!handleRequestAsync) {
 		const isProduction = process.env.NODE_ENV === 'production';
-		apiHandler = createRequestHandler({
+		handleRequestAsync = createRequestHandler({
 			db: connectToDatabase(readDatabaseUrl()),
 			growerEmail: readRequiredSetting('GROWER_EMAIL'),
 			authSecret: readRequiredSetting('AUTH_SECRET'),
-			sendEmail: findEmailSender(isProduction),
+			sendEmailAsync: findEmailSender(isProduction),
 			webUrl: findWebUrl(),
 			// Vercel keeps the request's function running until the task is done.
 			runAfterResponse: after,
 			isProduction,
 		});
 	}
-	return apiHandler;
+	return handleRequestAsync;
 };

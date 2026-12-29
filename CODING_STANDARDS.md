@@ -5,6 +5,7 @@ Judgement calls for review. Anything mechanical is enforced by `npm run check` (
 ## Naming
 
 - Give every function a verb-first name (`createRequestHandler`, `findApiUrl`), including helpers and test helpers, so it is never mistaken for a value. A predicate starts with `is` or `has`. ESLint has no rule that can check this.
+- End the name of every function of ours that returns a promise in `Async`, so callers can see that they need to `await` it. ESLint checks those written with the `async` keyword. Review covers what it can't see: a function that returns a promise without the keyword (`sendSignInCodeAsync`, which returns another call's promise), and a function-valued field of a type (`sendEmailAsync` in `SignInSettings`). A name that something else sets or reads stays as it is: a GraphQL resolver, an option or callback a library names (`onQueryStarted`), `fetch`, a React component, `POST` in a route file, and a mutation that a generated hook hands a screen (`signOut` from `useSignOutMutation`).
 - Name every value for what it holds, in code and tests alike: an element for what it finds (`buddedField`), not the screen that element suggests. One of several, taken by its place, carries its place and what it is: `firstVariety`, `firstEntry`, never `first` alone.
 - Say which one a name means wherever two could be confused. A number of things ends in `Count` (`varietyCount`); a plural (`varieties`) is the things themselves. Two Varieties side by side are `varietyA` and `varietyB`, never `a` and `b`. A field qualifies a generic word with its subject: `seedParentName` beside a Variety's `name`. A single letter is for a one-line callback's parameter alone (`varieties.find((v) => …)`).
 - Name a type or state for what it holds, not for an activity: `CountAwaitingConfirmation`, not `Confirming`.
@@ -57,12 +58,12 @@ Judgement calls for review. Anything mechanical is enforced by `npm run check` (
 ## Tests
 
 - Test at the two seams, never against internals (Prisma calls, Redux state, private functions):
-    - **API tests** (Vitest, `packages/api`) send real GraphQL to the request handler in-process, as the Grower or anonymously, against a throwaway Postgres database (`startTestApi`). They drive commands and assert on what queries then return.
+    - **API tests** (Vitest, `packages/api`) send real GraphQL to the request handler in-process, as the Grower or anonymously, against a throwaway Postgres database (`startTestApiAsync`). They drive commands and assert on what queries then return.
     - **Screen tests** (Jest with React Native Testing Library, `apps/mobile`) render the app with the real store, its fetch answered by that same in-process handler, and drive it through what the Grower sees and can do.
 - A claim that a comment, doc or script makes about how sign-in, permissions or a library behaves in the apps or the API, such as "changing `AUTH_SECRET` signs out every device", has a test at one of these seams that proves it. Without one, add the test or cut the claim back to what is proved.
 - Describe scenarios in the Grower's terms, using `GLOSSARY.md` words.
 - Find an element by [Testing Library's query priority](https://testing-library.com/docs/queries/about#priority), as a person finds it: role, label, placeholder, text or display value first. A test ID comes last, for an element nothing on screen names.
-- Set-up that two tests in a file share becomes a module-level test helper (`showApp`), so each test shows only what it is about. Once a helper exists, call it wherever its steps appear.
+- Set-up that two tests in a file share becomes a module-level test helper (`showAppAsync`), so each test shows only what it is about. Once a helper exists, call it wherever its steps appear.
 - A test helper's name and comment claim only what it asserts, on the screens that call it.
 - A test written after its code earns its place by failing once the behaviour is broken: break it, watch the test go red, restore.
 - Tests fail on any console error or warning (`failOnConsoleOutput.ts` in each test setup).

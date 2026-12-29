@@ -63,7 +63,7 @@ const readRequestMethod = (input: Request | string, init?: RequestInit) =>
 	(typeof input === 'string' ? (init?.method ?? 'GET') : input.method).toUpperCase();
 
 // Returns the request's body as text, whether it came as a Request or as a URL and its parts.
-const readRequestBody = async (input: Request | string, init?: RequestInit) =>
+const readRequestBodyAsync = async (input: Request | string, init?: RequestInit) =>
 	typeof input === 'string' ? String(init?.body ?? '') : input.text();
 
 // Returns the API's request handler, reading and writing the given database.
@@ -93,7 +93,7 @@ export const createRequestHandler = (settings: ApiSettings): RequestHandler => {
 			? [responseCookiePlugin, introspectionRefusalPlugin]
 			: [responseCookiePlugin],
 		context: async ({ request }) => {
-			const { viewer, setCookies } = await signIn.findViewer(request.headers);
+			const { viewer, setCookies } = await signIn.findViewerAsync(request.headers);
 			setCookiesByRequest.set(request, setCookies);
 			return {
 				db,
@@ -113,7 +113,7 @@ export const createRequestHandler = (settings: ApiSettings): RequestHandler => {
 	 * when the code is wrong, used or expired, to the sign-in page, which says so. Only a POST signs in, so opening
 	 * the route's address, as a link checker might, uses nothing up.
 	 */
-	const handleSignInFromLink = async (input: Request | string, init?: RequestInit) => {
+	const handleSignInFromLinkAsync = async (input: Request | string, init?: RequestInit) => {
 		if (readRequestMethod(input, init) !== 'POST') {
 			const methodNotAllowedStatus = 405;
 			return new Response(null, {
@@ -121,9 +121,9 @@ export const createRequestHandler = (settings: ApiSettings): RequestHandler => {
 				headers: { allow: 'POST' },
 			});
 		}
-		const formBody = await readRequestBody(input, init);
+		const formBody = await readRequestBodyAsync(input, init);
 		const code = new URLSearchParams(formBody).get('code') ?? '';
-		const setCookies = await signIn.signInWithLink(code);
+		const setCookies = await signIn.signInWithLinkAsync(code);
 		const destination = setCookies
 			? new URL('/', webUrl)
 			: new URL('/sign-in?link=expired', webUrl);
@@ -138,7 +138,7 @@ export const createRequestHandler = (settings: ApiSettings): RequestHandler => {
 	return async (input, init) => {
 		const url = readRequestUrl(input);
 		if (url.pathname === signInFromLinkPath) {
-			return handleSignInFromLink(input, init);
+			return handleSignInFromLinkAsync(input, init);
 		}
 		return typeof input === 'string' ? yoga.fetch(input, init ?? {}) : yoga.fetch(input);
 	};

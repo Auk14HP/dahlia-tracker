@@ -47,15 +47,15 @@ export const createConsoleSender =
 
 // An outbox: a sender that keeps every email it is given, in order, for tests to read.
 export type Outbox = {
-	send: EmailSender;
+	sendAsync: EmailSender;
 	emails: Email[];
 };
 
 // Returns an empty outbox.
 export const createOutbox = (): Outbox => {
 	const emails: Email[] = [];
-	const send: EmailSender = async (email) => {
+	const sendAsync: EmailSender = async (email) => {
 		emails.push(email);
 	};
-	return { send, emails };
+	return { sendAsync, emails };
 };
