@@ -6,6 +6,27 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+/*
+ * Requires a function written with the async keyword to end its name in Async, whether it is a variable or a
+ * declaration. A capital first letter marks a React component, or a method Next.js looks for in a route file (POST).
+ */
+const asyncFunctionNaming = {
+	selector: ['variable', 'function'],
+	modifiers: ['async'],
+	format: null,
+	suffix: ['Async'],
+	filter: { regex: '^[A-Z]', match: false },
+};
+
+// Requires the same of an object's or a class's async method, except the options whose names a library reads.
+const asyncMethodNaming = {
+	selector: ['objectLiteralMethod', 'classMethod'],
+	modifiers: ['async'],
+	format: null,
+	suffix: ['Async'],
+	filter: { regex: '^(before|context|fetch|onQueryStarted|sendVerificationOTP)$', match: false },
+};
+
 // Adapted from CribbageTournament's: the same house rules, without the rules about its Tournament core.
 export default defineConfig([
 	globalIgnores([
@@ -54,6 +75,15 @@ export default defineConfig([
 			'@stylistic/multiline-comment-style': ['error', 'starred-block'],
 			'@typescript-eslint/no-deprecated': 'error',
 			'@typescript-eslint/no-floating-promises': 'error',
+			/*
+			 * It sees only the async keyword. A function that returns a promise without it is left to review
+			 * (CODING_STANDARDS.md, Naming).
+			 */
+			'@typescript-eslint/naming-convention': [
+				'error',
+				asyncFunctionNaming,
+				asyncMethodNaming,
+			],
 			'no-restricted-syntax': [
 				'error',
 				/*
@@ -97,6 +127,13 @@ export default defineConfig([
 						'Make each item its own component: a JSX map callback returns that component directly.',
 				},
 			],
+		},
+	},
+	{
+		// GraphQL reads the resolvers' names, which are the schema's fields. Any other function here follows the rule.
+		files: ['packages/api/src/resolvers.ts'],
+		rules: {
+			'@typescript-eslint/naming-convention': ['error', asyncFunctionNaming],
 		},
 	},
 ]);

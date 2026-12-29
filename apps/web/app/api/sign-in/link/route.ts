@@ -5,9 +5,9 @@
  */
 import { findApiHandler } from '../../../../lib/apiHandler';
 
-const handleSignInFromLink = async (request: Request) => {
-	const handleRequest = findApiHandler();
-	return handleRequest(request);
+const handleSignInFromLinkAsync = async (request: Request) => {
+	const handleRequestAsync = findApiHandler();
+	return handleRequestAsync(request);
 };
 
-export { handleSignInFromLink as POST };
+export { handleSignInFromLinkAsync as POST };
