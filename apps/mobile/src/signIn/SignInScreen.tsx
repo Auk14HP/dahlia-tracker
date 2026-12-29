@@ -2,13 +2,14 @@ import { useState } from 'react';
 import {
 	KeyboardAvoidingView,
 	Platform,
-	Pressable,
 	ScrollView,
 	StyleSheet,
 	Text,
 	TextInput,
 } from 'react-native';
 import { useRequestSignInMutation, useSignInWithCodeMutation } from '../api/generated';
+import { Button } from '../ui/Button';
+import { colors, cornerRadius, spacing, textSizes } from '../ui/theme';
 
 /*
  * The Grower's sign-in: they type their email and get an email with a 6-digit code, then type the code. Each step's
@@ -49,14 +50,12 @@ export const SignInScreen = () => {
 					autoComplete="email"
 					autoCorrect={false}
 				/>
-				<Pressable
-					style={styles.button}
-					accessibilityRole="button"
+				<Button
+					label="Email me a code"
+					variant="filled"
 					onPress={() => requestSignIn({ email })}
 					disabled={requestState.isLoading}
-				>
-					<Text style={styles.buttonText}>Email me a code</Text>
-				</Pressable>
+				/>
 				{requestAnswer && <Text style={styles.answer}>{requestAnswer.message}</Text>}
 				{requestState.error && (
 					<Text style={styles.answer}>Can’t reach the Dahlia server</Text>
@@ -75,14 +74,12 @@ export const SignInScreen = () => {
 							textContentType="oneTimeCode"
 							maxLength={6}
 						/>
-						<Pressable
-							style={styles.button}
-							accessibilityRole="button"
+						<Button
+							label="Sign in"
+							variant="filled"
 							onPress={() => signInWithCode({ email, code })}
 							disabled={signInState.isLoading}
-						>
-							<Text style={styles.buttonText}>Sign in</Text>
-						</Pressable>
+						/>
 						{codeRefusal && <Text style={styles.answer}>{codeRefusal}</Text>}
 						{signInState.error && (
 							<Text style={styles.answer}>Can’t reach the Dahlia server</Text>
@@ -97,33 +94,23 @@ export const SignInScreen = () => {
 const styles = StyleSheet.create({
 	screen: {
 		flex: 1,
-		backgroundColor: '#fff',
+		backgroundColor: colors.white,
 	},
 	content: {
 		flexGrow: 1,
 		justifyContent: 'center',
-		padding: 24,
+		padding: spacing.large,
 		gap: 12,
 	},
 	label: {
 		fontSize: 18,
 	},
 	field: {
-		fontSize: 24,
+		fontSize: textSizes.large,
 		borderWidth: 1,
 		borderColor: '#999',
-		borderRadius: 8,
+		borderRadius: cornerRadius,
 		padding: 12,
-	},
-	button: {
-		backgroundColor: '#7a1f5c',
-		borderRadius: 8,
-		padding: 16,
-		alignItems: 'center',
-	},
-	buttonText: {
-		color: '#fff',
-		fontSize: 20,
 	},
 	answer: {
 		fontSize: 16,
