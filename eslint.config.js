@@ -18,7 +18,10 @@ const asyncFunctionNaming = {
 	filter: { regex: '^[A-Z]', match: false },
 };
 
-// Requires the same of an object's or a class's async method, except the options whose names a library reads.
+/*
+ * Requires an object's or a class's method written with the async keyword to end its name in Async, except the
+ * options whose names a library reads.
+ */
 const asyncMethodNaming = {
 	selector: ['objectLiteralMethod', 'classMethod'],
 	modifiers: ['async'],
@@ -76,8 +79,9 @@ export default defineConfig([
 			'@typescript-eslint/no-deprecated': 'error',
 			'@typescript-eslint/no-floating-promises': 'error',
 			/*
-			 * It sees only the async keyword. A function that returns a promise without it is left to review
-			 * (CODING_STANDARDS.md, Naming).
+			 * Requires async functions and methods to end their names in Async. This rule sees only a function written
+			 * with the async keyword and given its name directly. Any other function that returns a promise is left to
+			 * review (CODING_STANDARDS.md, Naming).
 			 */
 			'@typescript-eslint/naming-convention': [
 				'error',
@@ -130,7 +134,10 @@ export default defineConfig([
 		},
 	},
 	{
-		// GraphQL reads the resolvers' names, which are the schema's fields. Any other function here follows the rule.
+		/*
+		 * GraphQL reads the resolvers' names, which are the schema's fields, so methods in this file may have any name.
+		 * Async functions held in variables, and async function declarations, are still checked.
+		 */
 		files: ['packages/api/src/resolvers.ts'],
 		rules: {
 			'@typescript-eslint/naming-convention': ['error', asyncFunctionNaming],
