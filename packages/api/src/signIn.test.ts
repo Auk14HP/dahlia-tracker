@@ -429,8 +429,8 @@ describe('signing in with a code', () => {
 
 	test('refuses a code once 10 minutes have passed', async () => {
 		const code = await requestSignInCode();
-		const elevenMinutes = 11 * 60 * 1000;
-		vi.setSystemTime(Date.now() + elevenMinutes);
+		const elevenMinutesInMilliseconds = 11 * 60 * 1000;
+		vi.setSystemTime(Date.now() + elevenMinutesInMilliseconds);
 
 		const result = await sendSignInCode(code);
 

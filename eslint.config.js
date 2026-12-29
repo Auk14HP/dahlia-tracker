@@ -73,6 +73,17 @@ export default defineConfig([
 					message:
 						'Playwright waits forever on timeout: 0. To look once, read the state directly, as `await locator.isVisible()` does.',
 				},
+				/*
+				 * Refuses a variable worked out as something times 1000, such as 15 * 60 * 1000, unless its name
+				 * ends in Milliseconds, so nobody takes it for seconds. It sees only a multiplication that ends in
+				 * 1000 and is the variable's whole value: 1000 * 60, 10_000 and object fields are left to review.
+				 */
+				{
+					selector:
+						"VariableDeclarator[id.name!=/[mM]illiseconds$/] > BinaryExpression[operator='*'][right.value=1000]",
+					message:
+						'Say the unit in the name: end it in Milliseconds, as in fifteenMinutesInMilliseconds.',
+				},
 				{
 					selector:
 						'VariableDeclarator[id.name=/^render[A-Z]/] > ArrowFunctionExpression',

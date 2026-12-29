@@ -19,7 +19,7 @@ An npm workspaces monorepo:
 
 You'll need Node 24 and Docker Desktop. Docker runs the Postgres database in a container, so nothing database-related is installed on your Mac itself.
 
-1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it once. It needs to be running (the whale icon in the menu bar) whenever you work on the app.
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it once. It needs to be running (the whale icon in the menu bar) whenever you work on the app; `npm run db:up` opens it if it isn't.
 2. Install the packages: `npm install`
 3. Copy the settings file: `cp .env.example .env`
 4. Start the database: `npm run db:up`. It starts Postgres in Docker and waits until it's ready. The data survives restarts; `npm run db:down` stops it.
