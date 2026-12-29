@@ -44,7 +44,7 @@ Judgement calls for review. Anything mechanical is enforced by `npm run check` (
 - The Grower counts with cold, wet hands: tap targets are large and count fields open the numeric keypad.
 - Build a screen from the shared components in `apps/mobile/src/ui`: `Screen` for the full-height white background with its contents centred, `Button` for every button, `StatusText` for the large line that says how things stand. A screen that needs a different outer layout, such as `SignInScreen`, which scrolls and moves above the keyboard, lays itself out instead of adding options to `Screen` that only it would use.
 - Style everything else with `StyleSheet.create` beside the component that uses it. When a second component needs the same group of styles, move them into a shared component.
-- A colour, text size, spacing or corner radius that more than one component uses for the same purpose comes from `theme.ts`, in that same folder. One that a single component uses stays in its styles until a second needs it.
+- A colour, text size, spacing or corner radius that more than one component uses comes from `theme.ts`, in that same folder. One that a single component uses stays in its styles until a second needs it.
 - Show a refusal beside the controls that caused it, where the Grower is already looking.
 
 ## The API
